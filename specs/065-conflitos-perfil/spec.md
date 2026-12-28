@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-27
 
-**Status**: Concluída (2026-11-27); emenda de 28/12 (FR-013, FR-014) em andamento
+**Status**: Concluída (2026-11-27); emenda de 28/12 (FR-013, FR-014) concluída
 
 **Input**: User description: "Conflitos do Meu perfil mais claros e seguros. (1) Na aba Conflitos, depois que a pessoa
 escolhe e clica em Continuar, os conflitos já resolvidos ficam recolhidos num resumo "N resolvidos (mudar)" em vez de

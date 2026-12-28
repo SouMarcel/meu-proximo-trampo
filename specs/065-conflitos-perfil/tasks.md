@@ -102,7 +102,7 @@ por mim no front (patch).
   confirmação; o botão só grava com ela marcada e manda `confirmar_substituir`; `perfil.ts` com o campo novo.
 - [X] T013 Front: botão que troca de função fica desligado ~1 s depois da troca (Revisão do Meu perfil e "marcar todas"
   do `TriageReport.tsx`).
-- [ ] T014 `dash/API.md`; suíte; tsc e build do front; teste na branch pessoal; com o OK, `master`, push, PR do front.
+- [X] T014 `dash/API.md`; suíte; tsc e build do front; teste na branch pessoal; com o OK, `master`, push, PR do front.
 
 ## Dependencies & Execution Order
 
