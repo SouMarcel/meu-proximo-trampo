@@ -374,7 +374,11 @@ class Completar:
                 return dict(self._e)
             if BUSCA.rodando() or v.ocupada() is not None:
                 raise BuscaRecusada("há uma busca rodando; as descrições pendentes são lidas por ela")
-            if v.fontes_em_espera(v.fontes_com_pendentes()):
+            nomes = v.fontes_com_pendentes()
+            com_pendencia = [n for n in nomes if banco.pendentes_de_descricao(v.FONTES[n].PLATAFORMA)]
+            alvo = com_pendencia or nomes
+            em_espera = {e["nome"] for e in v.fontes_em_espera(alvo)}
+            if alvo and len(em_espera) == len(alvo):
                 raise BuscaRecusada("o portal está em espera depois de um bloqueio; tente depois do horário indicado")
             self._e = {"situacao": "lendo", "lidas": 0, "total": 0, "inicio": _agora().isoformat(timespec="seconds")}
             self._thread = threading.Thread(target=self._rodar, daemon=True)

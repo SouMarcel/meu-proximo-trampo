@@ -463,7 +463,10 @@ def executar(cfg: dict, f: dict, nomes_fontes: list[str], por_termo: int, pausa:
             fora.append(v)
         else:
             candidatas.append(v)
-    descricoes_completadas = ler_descricoes(candidatas, fora, rodam, erros, avisar, conferir)
+    puxar_banco = not (so_consultas is not None and _completar_ligado())
+    with _LEITURA:
+        descricoes_completadas = ler_descricoes(candidatas, fora, rodam, erros, avisar, conferir,
+                                                puxar_banco=puxar_banco)
     bloqueados = [n for n in rodaram if hasattr(FONTES[n], "parada") and callable(getattr(FONTES[n], "parada", None))
                   and FONTES[n].parada()]
     for v in candidatas + fora:  # o candidatas.md e a nota pelo chat já leem o texto limpo (spec 034)
@@ -506,47 +509,91 @@ def com_aviso(v: dict) -> bool:
     return (v.get("integridade") or {}).get("veredito") == "atencao"
 
 
+LIMITE_DESCRICOES_COMPLETAR = 3
+PAUSA_DESCRICOES_COMPLETAR = 30.0
+
+
+def _completar_ligado() -> bool:
+    try:
+        return bool(filtros.efetivos(filtros.ler_config())["agendamento"]["completar"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def ler_descricoes(candidatas: list[dict], fora: list[dict], nomes_fontes: list[str], erros: list[str], avisar,
-                   conferir) -> list[dict]:
+                   conferir, *, puxar_banco: bool = True, completar: bool | None = None,
+                   relogio=None, dormir=None) -> list[dict]:
     """Descrições dos portais cuja busca não traz o texto, só das vagas que vão para o relatório.
 
     Portal com MAX_DESCRICOES (ex.: LinkedIn): no máximo N pedidos por busca, contando os que falham, nesta ordem:
     as vagas do dashboard com descrição pendente, as candidatas novas e as fora dos critérios, das mais recentes
-    para as mais antigas. Candidata que fica sem texto (limite, bloqueio ou espera) sai com descricao_pendente;
-    as pendentes do dashboard tratadas agora voltam na lista devolvida, para gravar_resultado completar."""
+    para as mais antigas. Com completar ligado, o limite cai para no máximo 3 por portal, com 30 s entre leituras.
+    Candidata que fica sem texto (limite, bloqueio ou espera) sai com descricao_pendente; anúncio 404/410 sai como
+    fora do ar; vaga do banco com leitura vazia sem bloqueio registra falha de leitura."""
+    completar = _completar_ligado() if completar is None else bool(completar)
+    relogio = relogio or time.monotonic
+    dormir = dormir or time.sleep
     por_plataforma = {x.PLATAFORMA: x for x in FONTES.values()}
     recentes = lambda lista: sorted(lista, key=lambda v: v.get("publicada_em") or "", reverse=True)
     ids_busca = {v["id"] for v in candidatas + fora}
     ids_cand = {v["id"] for v in candidatas}
     fila = []
-    for nome in nomes_fontes:
-        fonte = FONTES.get(nome)
-        if getattr(fonte, "MAX_DESCRICOES", None) and hasattr(fonte, "descrever"):
-            fila += [(v, fonte, True) for v in banco.pendentes_de_descricao(fonte.PLATAFORMA)
-                     if v["id"] not in ids_busca]
+    if puxar_banco:
+        for nome in nomes_fontes:
+            fonte = FONTES.get(nome)
+            if getattr(fonte, "MAX_DESCRICOES", None) and hasattr(fonte, "descrever"):
+                fila += [(v, fonte, True) for v in banco.pendentes_de_descricao(fonte.PLATAFORMA)
+                         if v["id"] not in ids_busca]
     fila += [(v, por_plataforma.get(v["plataforma"]), False) for v in recentes(candidatas) + recentes(fora)]
     fila = [(v, fonte, do_banco) for v, fonte, do_banco in fila if hasattr(fonte, "descrever")]
     usadas: dict[str, int] = {}
+    ultima_leitura: dict[str, float] = {}
     completadas = []
     for i, (v, fonte, do_banco) in enumerate(fila, 1):
         conferir()
         limite = getattr(fonte, "MAX_DESCRICOES", None)
+        if limite is not None and completar:
+            limite = min(limite, LIMITE_DESCRICOES_COMPLETAR)
         parada = getattr(fonte, "parada", lambda: False)
         pulada = limite is not None and (usadas.get(fonte.NOME, 0) >= limite or parada())  # sem pedido
+        fora_do_ar = False
         if not pulada:
+            if completar and limite is not None and fonte.NOME in ultima_leitura:
+                alvo = ultima_leitura[fonte.NOME] + PAUSA_DESCRICOES_COMPLETAR
+                while True:
+                    conferir()
+                    falta = alvo - relogio()
+                    if falta <= 0:
+                        break
+                    dormir(min(falta, 0.5))
             usadas[fonte.NOME] = usadas.get(fonte.NOME, 0) + 1
             try:
                 v["descricao"] = fonte.descrever(v)
             except Exception as e:  # cada portal tem o seu tipo de erro; a vaga segue com o que já tinha
                 erros.append(f"{fonte.NOME}: descrição de {v['id']}: {e}")
+                if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                    fora_do_ar = True
+            if completar and limite is not None:
+                ultima_leitura[fonte.NOME] = relogio()
         avisar({"etapa": "descricoes", "lidas": i, "total": len(fila)})
+        if fora_do_ar:
+            if do_banco:
+                banco.marcar_fora_do_ar(v["id"])
+            else:
+                v["fora_do_ar_em"] = datetime.now().isoformat(timespec="seconds")
+            continue
         if limite is None:
             continue
-        pendente = not v.get("descricao") and (pulada or parada())  # erro só da vaga (ex.: removida): não fica
-        if do_banco and not pendente:
-            completadas.append({"id": v["id"], "descricao": v.get("descricao") or "",
-                                "tipo_emprego": v.get("tipo_emprego") or []})
-        elif not do_banco and pendente and v["id"] in ids_cand:
+        texto = str(v.get("descricao") or "").strip()
+        pendente = not texto and (pulada or parada())
+        if do_banco:
+            if not pendente:
+                if texto:
+                    completadas.append({"id": v["id"], "descricao": texto,
+                                        "tipo_emprego": v.get("tipo_emprego") or []})
+                else:
+                    banco.registrar_falha_leitura(v["id"], datetime.now())
+        elif pendente and v["id"] in ids_cand:
             v["descricao_pendente"] = True
     return completadas
 
@@ -563,16 +610,17 @@ def contar_pendentes() -> int:
 @_origem_linkedin("completar")
 def completar_pendentes(avisar=None, conferir=None) -> dict:
     """Só as descrições pendentes, sem buscar vagas novas (spec 019): a mesma fila da busca (ler_descricoes), com
-    o mesmo limite por portal, a pausa e a parada no bloqueio. Durante a espera do portal, nenhum pedido.
+    o mesmo limite por portal, a pausa e a parada no bloqueio. Lê os portais livres mesmo com outro em espera.
     Devolve {"completadas", "restantes", "espera", "erros"}."""
     nomes = fontes_com_pendentes()
     _comum.esquecer()  # estado de bloqueio da busca anterior; a espera gravada continua valendo
-    espera = fontes_em_espera(nomes)
+    em_espera = {e["nome"] for e in fontes_em_espera(nomes)}
+    livres = [n for n in nomes if n not in em_espera and banco.pendentes_de_descricao(FONTES[n].PLATAFORMA)]
     erros: list[str] = []
     completadas = 0
-    if not espera:
+    if livres:
         with _LEITURA:
-            lidas = ler_descricoes([], [], nomes, erros, avisar or (lambda evento: None), conferir or (lambda: None))
+            lidas = ler_descricoes([], [], livres, erros, avisar or (lambda evento: None), conferir or (lambda: None))
         completadas = sum(1 for c in lidas if banco.completar_descricao(c["id"], c.get("descricao") or "",
                                                                          c.get("tipo_emprego")))
     return {"completadas": completadas, "restantes": contar_pendentes(), "espera": fontes_em_espera(nomes),
@@ -644,7 +692,10 @@ def descrever_uma(vid: str) -> dict:
         copia = dict(v)
         try:
             texto = fonte.descrever(copia)  # a fonte pode preencher copia["tipo_emprego"]
-        except Exception:  # cada portal tem o seu tipo de erro
+        except Exception as e:  # cada portal tem o seu tipo de erro
+            if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                banco.marcar_fora_do_ar(vid)
+                return {"descricao": "", "motivo": "vazia"}
             parou = getattr(fonte, "parada", lambda: False)()
             return {"descricao": "", "motivo": "bloqueio" if parou else "erro"}
     finally:
@@ -963,7 +1014,7 @@ def gravar_resultado(dados: dict, avals: list[dict] | None = None, sem_avaliacao
             "outras_plataformas": c.get("outras_plataformas", []),
             "area": area, "pais_vaga": pais_vaga, "idioma": filtros.idioma_da_vaga(c),
             **{k: c[k] for k in ("restricao_local", "ats", "moeda", "modelo_trabalho", "tipo_emprego",
-                                 "descricao_pendente", *banco.DADOS_PORTAL) if c.get(k)},  # o que a fonte informa
+                                 "descricao_pendente", "fora_do_ar_em", *banco.DADOS_PORTAL) if c.get(k)},  # o que a fonte informa
             **({"sinais": s} if (s := filtros.sinais(c, f)) else {}),  # patrocínio de visto, relocation…
             **analise,
             "triagem": "pendente", "triada_em": None,

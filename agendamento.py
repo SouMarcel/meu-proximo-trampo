@@ -232,6 +232,7 @@ def depois_da_busca(
     continuar: bool,
     rotulo,
     pendentes,
+    completar: bool = False,
 ) -> dict:
     """Calcula o novo dicionário de retomadas após o fim de uma busca.
 
@@ -254,7 +255,11 @@ def depois_da_busca(
 
     for nome in rodaram:
         anterior = None if origem == "agendada" else retomadas.get(nome)
+        faltaram_portal = list(faltaram_map.get(nome, []))
         if nome in bloqueados:
+            if completar and not faltaram_portal:
+                res.pop(nome, None)
+                continue
             tentativas_ant = anterior.get("tentativas", 0) if anterior else 0
             tentativas = tentativas_ant + (1 if origem == "retomada" else 0)
             origem_busca = (anterior.get("origem_busca") if anterior else None) or origem
@@ -265,12 +270,12 @@ def depois_da_busca(
                 "origem_busca": origem_busca,
                 "criada_em": criada_em,
                 "proxima": proxima,
-                "faltaram": list(faltaram_map.get(nome, [])),
+                "faltaram": faltaram_portal,
                 "tentativas": tentativas,
             }
         else:
             if anterior:
-                if pendentes(nome) > 0:
+                if not completar and pendentes(nome) > 0:
                     tentativas_ant = anterior.get("tentativas", 0)
                     tentativas = tentativas_ant + (1 if origem == "retomada" else 0)
                     origem_busca = anterior.get("origem_busca") or origem
@@ -316,7 +321,8 @@ def registrar_retomadas(resultado: dict, origem: str, f: dict, gravado: bool = T
     retomadas = depois_da_busca(
         ler_retomadas(), resultado, origem, agora, bool(ag.get("continuar")),
         lambda n: vagas.FONTES[n].PLATAFORMA,
-        lambda n: len(banco.pendentes_de_descricao(vagas.FONTES[n].PLATAFORMA)))
+        lambda n: len(banco.pendentes_de_descricao(vagas.FONTES[n].PLATAFORMA)),
+        completar=bool(ag.get("completar")))
     gravar_retomadas(retomadas)
     horas = [retomadas[n]["proxima"] for n in bloqueados if n in retomadas]
     return {"bloqueados": [vagas.FONTES[n].PLATAFORMA for n in bloqueados], "retomada_as": min(horas) if horas else None}
