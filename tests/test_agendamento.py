@@ -36,11 +36,11 @@ class TestConfigAgendamento(unittest.TestCase):
 
     def test_padrao_sem_chave(self):
         self.assertEqual(filtros.efetivos({})["agendamento"],
-                         {"ligado": False, "horario": "08:00", "continuar": False})
+                         {"ligado": False, "horario": "08:00", "continuar": False, "completar": False})
 
     def test_config_fora_do_formato_fica_no_padrao(self):
         a = filtros.efetivos({"agendamento": {"ligado": "sim", "horario": "25:00", "continuar": True}})["agendamento"]
-        self.assertEqual(a, {"ligado": False, "horario": "08:00", "continuar": True})
+        self.assertEqual(a, {"ligado": False, "horario": "08:00", "continuar": True, "completar": False})
 
     def test_validar_horario(self):
         self.assertEqual(filtros.validar_agendamento({"horario": "7:05"})["horario"], "07:05")
@@ -53,7 +53,8 @@ class TestConfigAgendamento(unittest.TestCase):
         filtros.salvar_agendamento({"ligado": True, "horario": "09:30"})
         filtros.salvar_agendamento({"continuar": True})  # campo ausente fica como está
         cfg = json.loads(self.config.read_text(encoding="utf-8"))
-        self.assertEqual(cfg["agendamento"], {"ligado": True, "horario": "09:30", "continuar": True})
+        self.assertEqual(cfg["agendamento"],
+                         {"ligado": True, "horario": "09:30", "continuar": True, "completar": False})
         self.assertEqual(cfg["termos"], ["analista"])
         self.assertEqual(cfg["limpeza"], {"fora": {"ligado": False}})
 
@@ -987,7 +988,8 @@ class TestRotasEComando(unittest.TestCase):
         self.assertEqual(st, 200)
         chaves_esperadas = {"agendamento", "proxima", "hoje", "retomadas", "historico", "aviso_login", "pode_alterar"}
         self.assertTrue(chaves_esperadas.issubset(r.keys()))
-        self.assertEqual(r["agendamento"], {"ligado": True, "horario": "08:00", "continuar": True})
+        self.assertEqual(r["agendamento"],
+                         {"ligado": True, "horario": "08:00", "continuar": True, "completar": False})
         self.assertTrue(r["pode_alterar"])
         self.assertIsInstance(r["retomadas"], list)
         self.assertIsInstance(r["historico"], list)

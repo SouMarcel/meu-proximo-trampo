@@ -365,6 +365,7 @@ def efetivos(cfg: dict) -> dict:
                                               else inter.get("empresas")) or []
                                   if isinstance(e, dict) and e.get("sistema") and e.get("id")]),
         "limpeza": _limpeza_cfg(cfg.get("limpeza")),
+        "limpeza_automatica": _limpeza_automatica_cfg(cfg.get("limpeza_automatica")),
         "agendamento": _agendamento_cfg(cfg.get("agendamento")),
     }
     if not loc and cfg.get("local"):
@@ -558,7 +559,7 @@ def validar(e: dict) -> dict:
         if not fontes:  # um portal com login sozinho não basta: ele não roda na busca pelo terminal
             raise ValueError("marque pelo menos um portal")
         portais["fontes"] = fontes + [k for k in FONTES_LOGIN if k in lista]
-    # "agendamento" (spec 064) também: só a aba Agendamento (PUT /api/agendamento, salvar_agendamento) grava
+    # "agendamento" (spec 064) e "limpeza_automatica" (spec 066) também: só a própria aba grava
     # "limpeza" (spec 054) é ignorada aqui: o painel devolve o objeto lido ao abrir, e só a aba Limpeza
     # (PUT /api/limpeza, salvar_limpeza) grava os critérios; assim o Salvar filtros não desfaz o que a aba gravou
     return {**portais,
@@ -656,6 +657,43 @@ def salvar_limpeza(entrada) -> dict:
     return novos
 
 
+# ---------------------------------------------------------------- limpeza automática (spec 066)
+
+DIAS_LIMPEZA_AUTOMATICA = 15
+
+
+def limpeza_automatica_padrao() -> dict:
+    """Limpeza automática (spec 066): desligada; `dias` é a idade a partir da qual a vaga fora do funil sai."""
+    return {"ligada": False, "dias": DIAS_LIMPEZA_AUTOMATICA}
+
+
+def _limpeza_automatica_cfg(v) -> dict:
+    """A limpeza automática do config.json completada com o padrão; fora do formato fica no padrão."""
+    saida = limpeza_automatica_padrao()
+    if not isinstance(v, dict):
+        return saida
+    if isinstance(v.get("ligada"), bool):
+        saida["ligada"] = v["ligada"]
+    saida["dias"] = _inteiro_ou_nada(v.get("dias"), 1, 365) or saida["dias"]
+    return saida
+
+
+def salvar_limpeza_automatica(entrada) -> dict:
+    """Grava só a limpeza automática no config.json. Campo ausente fica como está; valor inválido dá erro."""
+    if not isinstance(entrada, dict):
+        raise ValueError("limpeza automática inválida")
+    cfg = ler_config()
+    novos = _limpeza_automatica_cfg(cfg.get("limpeza_automatica"))
+    if "ligada" in entrada:
+        novos["ligada"] = bool(entrada["ligada"])
+    if "dias" in entrada:
+        d = None if isinstance(entrada["dias"], bool) else entrada["dias"]
+        novos["dias"] = _inteiro(d, "idade das vagas na limpeza automática", 1, 365)
+    cfg["limpeza_automatica"] = novos
+    _gravar(cfg)
+    return novos
+
+
 # ---------------------------------------------------------------- busca agendada (spec 064)
 
 HORARIO_PADRAO = "08:00"
@@ -663,8 +701,8 @@ _RE_HORARIO = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
 def agendamento_padrao() -> dict:
-    """Quem ainda não mexeu na aba Agendamento: desligado, 08:00, sem "Continuar de onde parou"."""
-    return {"ligado": False, "horario": HORARIO_PADRAO, "continuar": False}
+    """Quem ainda não mexeu na aba Agendamento: desligado, 08:00, sem "Continuar de onde parou" nem completar."""
+    return {"ligado": False, "horario": HORARIO_PADRAO, "continuar": False, "completar": False}
 
 
 def _horario(v) -> str | None:
@@ -679,7 +717,7 @@ def _agendamento_cfg(v) -> dict:
     saida = agendamento_padrao()
     if not isinstance(v, dict):
         return saida
-    for k in ("ligado", "continuar"):
+    for k in ("ligado", "continuar", "completar"):
         if isinstance(v.get(k), bool):
             saida[k] = v[k]
     saida["horario"] = _horario(v.get("horario")) or saida["horario"]
@@ -691,7 +729,7 @@ def validar_agendamento(e, atual: dict | None = None) -> dict:
     if not isinstance(e, dict):
         raise ValueError("agendamento inválido")
     saida = dict(atual or agendamento_padrao())
-    for k in ("ligado", "continuar"):
+    for k in ("ligado", "continuar", "completar"):
         if k in e:
             saida[k] = bool(e[k])
     if "horario" in e:

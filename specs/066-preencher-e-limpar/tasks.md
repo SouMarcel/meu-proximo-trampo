@@ -12,7 +12,7 @@ vai no `.cache/agendamento.json`, por `agendamento.ler_estado/gravar_estado`) e 
 
 ## Fase 1: Base
 
-- [ ] T001 [D minor] Preferências `agendamento.completar` e `limpeza_automatica` em `filtros.py`, testes em
+- [X] T001 [D minor] Preferências `agendamento.completar` e `limpeza_automatica` em `filtros.py`, testes em → agy, GO na tentativa 1
   `tests/test_preferencias_066.py`
 
 ## Fase 2: US2, limpeza automática semanal (P2)
