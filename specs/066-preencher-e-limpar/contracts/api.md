@@ -14,6 +14,7 @@ Aceita `completar` (bool). Campo ausente não muda.
 ## PUT /api/limpeza/automatica  (só no computador da ferramenta)
 `{"ligada": bool, "dias": N, "confirmar": true}`. Ligar ou mudar os dias sem `confirmar` responde 409 com a prévia.
 Desligar não pede confirmação.
+`PUT /api/limpeza` (manual) não lê nem altera a preferência automática. A primeira limpeza roda logo após confirmar.
 
 ## Vaga
 Campos `leitura_tentativas`, `fora_do_ar_em`; a página mostra "cole a descrição" (3 tentativas ou portal sem
