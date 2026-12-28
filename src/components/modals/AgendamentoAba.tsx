@@ -8,6 +8,7 @@ import * as agendamentoApi from "../../services/api/agendamento"
 import { ehErroApi, mensagemDeErro } from "../../services/api"
 import { AvisoSoLeitura } from "../../contexto/Ferramenta"
 import type { Agendamento, LeiturasAgendamento, LimpezaAutomatica, PreviaLimpezaAutomatica } from "../../types/api"
+import { diaMes, horaDe, hoje } from "../../utils/formatters"
 
 const SEC = "space-y-2 pb-4 border-b border-slate-100 dark:border-slate-800 last:border-0"
 const H = "font-bold text-sm text-slate-900 dark:text-white"
@@ -200,7 +201,14 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
           <b>{formatarIso(leituras.proxima)}</b> · Portais em espera:{" "}
           <b>
             {leituras.espera.length
-              ? leituras.espera.map((item) => item.portal).join(", ")
+              ? leituras.espera
+                  .map((item) => {
+                    const horario = item.ate.slice(0, 10) === hoje()
+                      ? `até ${horaDe(item.ate)}`
+                      : `até ${diaMes(item.ate)} às ${horaDe(item.ate)}`
+                    return `${item.portal} ${horario} (${item.motivo})`
+                  })
+                  .join(", ")
               : "nenhum"}
           </b>
         </p>

@@ -7,6 +7,7 @@ import { FileText, Loader2 } from "lucide-react"
 import type { EstadoPendentes } from "../types/api"
 import * as buscaApi from "../services/api/busca"
 import { useConsulta } from "../hooks/useConsulta"
+import { useLeituras, quandoVoltaALer } from "../hooks/useLeituras"
 import { useFerramenta } from "../contexto/Ferramenta"
 import { horaDe } from "../utils/formatters"
 
@@ -19,6 +20,8 @@ interface Props {
 
 export default function CompletarDescricoes({ gatilho, onTerminou, onErro }: Props) {
   const { podeGravar } = useFerramenta()
+  const estadoLeituras = useLeituras(gatilho)
+  const quandoVolta = quandoVoltaALer(estadoLeituras)
   const [e, setE] = useState<EstadoPendentes | null>(null)
   const [pedindo, setPedindo] = useState(false)
   const antes = useRef<string | undefined>(undefined)
@@ -83,6 +86,7 @@ export default function CompletarDescricoes({ gatilho, onTerminou, onErro }: Pro
         {fim}
         {e.pendentes} vaga(s) sem descrição: o portal limitou os pedidos na busca, e elas ficam sem nota até o texto
         chegar.
+        {quandoVolta ? ` ${quandoVolta}` : ""}
         {e.situacao === "erro" && e.mensagem ? ` ${e.mensagem}` : ""}
       </span>
       {espera ? (

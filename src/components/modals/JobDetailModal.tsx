@@ -44,6 +44,7 @@ import EtiquetasPortais from "../EtiquetasPortais"
 import { BlocoIntegridade, LembreteNota, OrigemDoLink, SeloIntegridade } from "../Integridade"
 import { KitDaVaga, Lembrete } from "../kit/Kit"
 import { GerarCurriculo, SecaoCurriculos } from "../curriculo/Curriculos"
+import { useLeituras, quandoVoltaALer } from "../../hooks/useLeituras"
 
 interface JobDetailModalProps {
   vaga: Vaga
@@ -203,6 +204,8 @@ export default function JobDetailModal({
   onPreparar,
 }: JobDetailModalProps) {
   const { podeGravar } = useFerramenta()
+  const estadoLeituras = useLeituras()
+  const quandoVolta = quandoVoltaALer(estadoLeituras)
   const [activeTab, setActiveTab] = useState<DetailTab>("descricao")
   const [anotacao, setAnotacao] = useState(vaga.anotacao || "")
   const [email, setEmail] = useState(vaga.email_candidatura || "")
@@ -368,8 +371,9 @@ export default function JobDetailModal({
                 <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                   <p className="text-xs text-amber-800 dark:text-amber-200">
-                    O portal limitou os pedidos e a descrição ainda não chegou. Ela é lida na próxima busca ou em
-                    Completar descrições, em Vagas Nacionais ou Vagas Internacionais; só então a vaga ganha nota.
+                    {quandoVolta
+                      ? `O portal limitou os pedidos e a descrição ainda não chegou. O sistema lê sozinho, uma vaga por vez, com o dashboard ligado. ${quandoVolta} Só então a vaga ganha nota.`
+                      : "O portal limitou os pedidos e a descrição ainda não chegou. Ela é lida na próxima busca ou em Completar descrições, em Vagas Nacionais ou Vagas Internacionais; só então a vaga ganha nota."}
                   </p>
                 </div>
               ) : null}
