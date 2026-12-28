@@ -35,6 +35,8 @@ proposta ou encerrada). As demais estão **fora do funil**.
   não está no funil é removido; o que está no funil a própria pessoa mantém.
 - Q: O que fica da vaga removida pela limpeza automática? → A: Nem anotação, nem currículo, nem carta: tudo sai junto,
   para não sobrar arquivo sem uso.
+- Q: Qual o ritmo da leitura das descrições? → A: Esperar 2 horas depois da busca de vagas; depois, mais rápido: uma
+  leitura por vez, em intervalos aleatórios de até 5 minutos.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -46,18 +48,19 @@ poucos as descrições que faltam e manda essas vagas para a nota, sem clique.
 **Why this priority**: é o problema que motivou o pedido: vaga sem descrição não ganha nota e não serve para decidir.
 
 **Independent Test**: com um portal falso e relógio falso, ter 10 vagas sem descrição e avançar o dia; todas ganham
-texto e entram na fila da nota, em lotes, sem busca nova.
+texto e entram na fila da nota, uma a uma, sem busca nova.
 
 **Acceptance Scenarios**:
 
-1. **Given** vagas sem descrição e a opção marcada, **When** chega a hora de uma rodada, **Then** são lidas no máximo 3
-   vagas por portal, das mais antigas para as mais recentes, e elas entram na fila da nota.
-2. **Given** um portal bloqueia na rodada, **When** isso acontece, **Then** ele fica em espera pelo tempo configurado e
+1. **Given** vagas sem descrição, a opção marcada e a última busca encerrada há 2 horas ou mais, **When** o intervalo
+   sorteado (de 1 a 5 minutos) vence, **Then** é lida uma vaga do portal, a mais antiga, e ela entra na fila da nota.
+2. **Given** um portal bloqueia numa leitura, **When** isso acontece, **Then** ele fica em espera pelo tempo configurado e
    os outros portais continuam sendo lidos.
-3. **Given** uma vaga falhou 3 vezes em rodadas diferentes, **When** chega a próxima rodada, **Then** ela não é mais
+3. **Given** uma vaga falhou 3 vezes, com pelo menos 2 horas entre elas, **When** chega a próxima leitura, **Then** ela não é mais
    tentada e a página pede para colar a descrição.
-4. **Given** uma vaga com descrição e sem nota, **When** chega a rodada, **Then** ela é mandada para a nota.
-5. **Given** uma busca rodando, **When** chega a hora da rodada, **Then** a rodada espera a busca terminar.
+4. **Given** uma vaga com descrição e sem nota, **When** chega a vez dela, **Then** ela é mandada para a nota.
+5. **Given** uma busca que terminou há menos de 2 horas, **When** há vagas sem descrição, **Then** nenhuma é lida até
+   completar as 2 horas.
 6. **Given** a opção desmarcada, **When** passa o dia, **Then** nenhum pedido é feito por conta própria.
 
 ---
@@ -109,12 +112,12 @@ dia continua marcada.
 
 - Sem IA ligada ou com o limite de uso da IA atingido: as descrições são gravadas, e a nota espera.
 - Portal que não permite ler a página da vaga (JobGether): nunca é lido; a página pede para colar a descrição.
-- Portais com login: ficam de fora das rodadas, como já ficam da busca agendada.
+- Portais com login: ficam de fora das leituras automáticas, como já ficam da busca agendada.
 - Anúncio que saiu do ar: a vaga deixa de ser tentada.
-- Ao abrir o dashboard com limpeza e busca atrasadas: primeiro a limpeza, depois a busca, depois as rodadas.
+- Ao abrir o dashboard com limpeza e busca atrasadas: primeiro a limpeza, depois a busca e, 2 horas depois dela, as leituras.
 - Busca, leitura de descrições e limpeza nunca rodam ao mesmo tempo.
 - Vaga adicionada à mão e fora do funil: vale a mesma regra de 15 dias (a limpeza manual de hoje não a alcança).
-- Funil com vagas antigas sem descrição (por exemplo, encerradas): as rodadas não as tocam; a manutenção é da pessoa.
+- Funil com vagas antigas sem descrição (por exemplo, encerradas): as leituras automáticas não as tocam; a manutenção é da pessoa.
 
 ## Requirements *(mandatory)*
 
@@ -123,25 +126,24 @@ dia continua marcada.
 **Preenchimento durante o dia**
 
 - **FR-001**: A aba Agendamento MUST ter a opção "Completar o que falta durante o dia", desligada por padrão.
-- **FR-002**: Com a opção ligada e o dashboard aberto, a ferramenta MUST fazer uma rodada a cada 2 horas, contadas da última
-  leitura de descrição naquele portal, de qualquer origem (o registro MUST sobreviver ao reinício do dashboard), com no
-  máximo 3 leituras de descrição por portal, das vagas mais antigas para as mais
-  recentes.
-- **FR-003**: Entram nas rodadas as vagas não arquivadas, fora do funil e pendentes de decisão,
+- **FR-002**: Com a opção ligada e o dashboard aberto, a ferramenta MUST esperar 2 horas depois do fim de cada busca de
+  vagas (agendada, atrasada, à mão ou retomada; o horário MUST sobreviver ao reinício do dashboard). Passada a espera,
+  MUST ler uma descrição por vez em cada portal, da vaga mais antiga para a mais recente, com intervalo aleatório de 1
+  a 5 minutos entre duas leituras do mesmo portal.
+- **FR-003**: Entram nas leituras automáticas as vagas não arquivadas, fora do funil e pendentes de decisão,
   que estejam sem nota: sem descrição (se o portal permite ler) ou com descrição e sem nota. Vaga do funil e vaga fora
   dos critérios MUST NOT ser lidas. Com a limpeza automática ligada, vaga que já atingiu a idade de remoção também não.
-- **FR-004**: Entre duas leituras no mesmo portal numa rodada MUST haver pelo menos 30 s, ou a pausa do portal se for
-  maior.
+- **FR-004**: Se a pausa configurada do portal for maior que o intervalo sorteado, MUST valer a pausa do portal.
 - **FR-005**: No bloqueio, o portal MUST ficar em espera pelo tempo configurado, sem afetar os outros. O botão
   "Completar descrições" MUST seguir a mesma regra (hoje um portal em espera trava todos).
-- **FR-006**: Depois de 3 tentativas sem texto, em rodadas diferentes, a vaga MUST sair da fila e a página MUST pedir
+- **FR-006**: Depois de 3 tentativas sem texto, com pelo menos 2 horas entre elas, a vaga MUST sair da fila e a página MUST pedir
   para colar a descrição. Bloqueio do portal não conta como tentativa. Anúncio que o portal confirma ter saído do ar
   MUST ser marcado como "anúncio fora do ar", sem nova tentativa e sem pedido para colar.
 - **FR-007**: As vagas que ganharem descrição MUST entrar na análise automática, com as regras de ritmo que já existem.
 - **FR-007a**: Com a opção ligada, as descrições pendentes dos portais que limitam a leitura MUST ser lidas só pelas
-  rodadas e pela busca: a retomada depois de bloqueio passa a cobrir apenas as páginas de resultado não lidas, e a busca
-  segue o mesmo lote de 3 por portal e o mesmo intervalo de 30 s, deixando o resto para as rodadas.
-- **FR-008**: A página MUST mostrar quantas vagas ainda esperam, quando foi a última rodada, o que ela fez e os portais
+  leituras automáticas e pela busca: a retomada depois de bloqueio passa a cobrir apenas as páginas de resultado não lidas, e a busca
+  lê no máximo 3 por portal, com pelo menos 30 s entre elas, deixando o resto para depois da espera.
+- **FR-008**: A página MUST mostrar quantas vagas ainda esperam, quando foi a última leitura e a próxima, o que foi lido no dia e os portais
   em espera.
 
 **Limpeza automática**
@@ -181,7 +183,7 @@ dia continua marcada.
 
 - **Preferências do agendamento**: busca diária e horário (já existem), completar durante o dia, limpeza automática e
   número de dias.
-- **Rodada**: quando rodou, vagas lidas por portal, falhas e bloqueios.
+- **Leitura automática**: fim da última busca, próxima leitura por portal, vagas lidas, falhas e bloqueios.
 - **Tentativas da vaga**: quantas leituras falharam.
 - **Última limpeza**: data e quantidade removida.
 
@@ -189,20 +191,20 @@ dia continua marcada.
 
 ### Measurable Outcomes
 
-- **SC-001**: Com o dashboard aberto por 8 horas e sem bloqueio, pelo menos 9 vagas por portal ganham descrição sem
-  nenhum clique, se houver essa quantidade pendente.
+- **SC-001**: Com o dashboard aberto e sem bloqueio, 20 vagas pendentes de um portal ganham descrição em até 2 horas
+  depois do fim da espera, sem nenhum clique.
 - **SC-002**: Depois de uma semana de uso, nenhuma vaga fora do funil que possa ser lida e tenha mais de 48 horas
   continua sem descrição, salvo portal em espera, anúncio fora do ar ou vaga que espera o texto colado.
 - **SC-003**: Depois de cada limpeza, nenhuma vaga fora do funil com 15 dias ou mais fica no painel.
-- **SC-004**: Nenhuma vaga do funil é alterada por rodada de limpeza.
+- **SC-004**: Nenhuma vaga do funil é alterada pela limpeza.
 - **SC-005**: Todo dia em que o dashboard é aberto depois de um horário perdido recebe uma busca, sem clique.
 
 ## Assumptions
 
 - A idade conta da data em que a vaga foi encontrada (a limpeza manual conta, em parte dos grupos, da data da
   decisão). Com a limpeza semanal, uma vaga pode ficar até cerca de 22 dias.
-- O ritmo (2 horas, 3 por portal, 30 s, 3 tentativas) é fixo nesta versão. No pior caso são 36 leituras por dia no
-  LinkedIn; se os bloqueios continuarem, o ritmo é revisto.
+- O ritmo (2 horas, 1 a 5 minutos, 3 tentativas) é fixo nesta versão. São cerca de 20 leituras por hora em cada
+  portal, só enquanto houver vaga pendente; se o LinkedIn continuar bloqueando, o ritmo é revisto.
 - A retomada depois de bloqueio (spec 064) continua sem rodar atrasada. Com a opção de completar desligada, ela
   continua como hoje.
 - A busca atrasada passa a valer para todos que usam a busca agendada (muda a decisão de 27/11 da spec 064).
