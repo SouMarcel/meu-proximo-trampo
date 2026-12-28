@@ -463,6 +463,11 @@ Nunca entram: vaga já arquivada, `origem: manual`, etapa `salva`/`entrevista`/`
 
 **`GET /api/limpeza`** — `{criterios, automatica: {ligada, dias}, arquivadas: number, tamanho_kb: number}`.
 
+**`GET /api/agendamento`** (spec 066, campos novos) — `completar: bool`; `leituras: {pendentes, ultima, proxima,
+lidas_hoje, espera: [{portal, ate, motivo}]}`; `limpeza_automatica: {ligada, dias, ultima: {em, removidas,
+nao_removidas}|null, proxima}`. O `PUT /api/agendamento` aceita `completar`. Nas vagas, `leitura_tentativas` (3 ou
+mais: pedir para colar a descrição) e `fora_do_ar_em` (anúncio fora do ar).
+
 **`PUT /api/limpeza/automatica`** (spec 066; só neste computador, 403 fora) — corpo `{ligada?, dias?, confirmar?}`;
 `dias` (1 a 365) é a idade a partir da qual a vaga fora do funil de Aplicações é removida, uma vez por semana. Ligar, ou
 mudar `dias` com ela ligada, sem `confirmar: true` responde 409 `{erro, previa: {total, com_documentos,

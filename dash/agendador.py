@@ -75,7 +75,39 @@ class Agendador:
         origem = b_est.get("origem") if isinstance(b_est, dict) else None
         esta_rodando = buscador.BUSCA.rodando() or (b_est.get("situacao") not in ("concluida", "cancelada", "falha", "ociosa", "externa", "interrompida") if isinstance(b_est, dict) else False)
         rodando = b_est if (origem == "agendada" and esta_rodando) else None
-        return _agendamento().estado_para_pagina(agora, devida=self._devida is not None, rodando=rodando)
+        pagina = _agendamento().estado_para_pagina(agora, devida=self._devida is not None, rodando=rodando)
+        return {**pagina, **self._estado_066(agora or datetime.now())}
+
+    def _estado_066(self, agora: datetime) -> dict:
+        """Leituras automáticas e limpeza automática para a página (spec 066)."""
+        v, fm = _vagas(), _filtros()
+        cfg = fm.efetivos(fm.ler_config())
+        estado = _agendamento().ler_estado()
+        leituras = estado.get("leituras") if isinstance(estado.get("leituras"), dict) else {}
+        nomes = [n for n in cfg.get("fontes", []) if hasattr(v.FONTES.get(n), "descrever")
+                 and not getattr(v.FONTES[n], "COM_LOGIN", False)]
+        plataformas = {v.FONTES[n].PLATAFORMA for n in nomes}
+        pendentes = sum(1 for x in banco.listar_vagas()
+                        if x.get("plataforma") in plataformas and not banco.arquivada(x) and not x.get("etapa")
+                        and x.get("triagem") == "pendente" and not str(x.get("descricao") or "").strip()
+                        and banco.entra_na_fila(x))
+        hoje = leituras.get("dia") == agora.date().isoformat()
+        horas = sorted(h for h in (leituras.get("proxima") or {}).values() if isinstance(h, str))
+        limpeza = cfg["limpeza_automatica"]
+        ultima = estado.get("limpeza") if isinstance(estado.get("limpeza"), dict) else None
+        proxima = None
+        if limpeza["ligada"]:
+            try:
+                proxima = (datetime.fromisoformat(ultima["em"]) + timedelta(days=7)).isoformat(timespec="seconds")
+            except (TypeError, KeyError, ValueError):
+                proxima = agora.isoformat(timespec="seconds")
+        return {"completar": cfg["agendamento"]["completar"],
+                "leituras": {"pendentes": pendentes, "ultima": leituras.get("ultima"),
+                             "proxima": horas[0] if horas and pendentes else None,
+                             "lidas_hoje": sum((leituras.get("lidas") or {}).values()) if hoje else 0,
+                             "espera": [{k: e[k] for k in ("portal", "ate", "motivo")}
+                                        for e in v.fontes_em_espera(nomes, pagina=False)]},
+                "limpeza_automatica": {**limpeza, "ultima": ultima, "proxima": proxima}}
 
     def tick(self, agora: datetime) -> None:
         ag = _agendamento()

@@ -36,7 +36,7 @@ vai no `.cache/agendamento.json`, por `agendamento.ler_estado/gravar_estado`) e 
   (`agendamento.py`, `vagas.py`, `dash/agendador.py`)
 - [X] T007 [D minor] [US1] Busca, "Completar" e Forçar: lote de 3 com 30 s, por portal, fora do ar, retomada sem
   pendentes (`vagas.py`, `agendamento.py`, `dash/buscador.py`)
-- [ ] T008 [US1] Estado das leituras e da limpeza no `GET /api/agendamento`
+- [X] T008 [US1] Estado das leituras e da limpeza no `GET /api/agendamento`
 
 ## Fase 4: US3, busca perdida (P3)
 
