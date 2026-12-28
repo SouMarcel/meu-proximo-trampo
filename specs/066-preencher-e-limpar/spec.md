@@ -33,6 +33,8 @@ proposta ou encerrada). As demais estão **fora do funil**.
   executar, fica para a próxima vez que for possível.
 - Q: Vaga fora do funil que tem currículo, carta ou anotação continua no painel depois de 15 dias? → A: Não. Tudo o que
   não está no funil é removido; o que está no funil a própria pessoa mantém.
+- Q: O que fica da vaga removida pela limpeza automática? → A: Nem anotação, nem currículo, nem carta: tudo sai junto,
+  para não sobrar arquivo sem uso.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -74,8 +76,8 @@ de fora do funil com 15 dias ou mais.
 
 1. **Given** vaga pendente, fora dos critérios ou visitada encontrada há 15 dias ou mais, **When** a limpeza roda,
    **Then** ela sai do painel, com ou sem nota.
-2. **Given** uma vaga dessas com currículo, carta ou anotação, **When** a limpeza roda, **Then** ela também sai, e os
-   arquivos gerados não são apagados.
+2. **Given** uma vaga dessas com currículo, carta ou anotação, **When** a limpeza roda, **Then** ela também sai: a
+   anotação e os currículos, cartas e respostas dela são apagados.
 3. **Given** vaga em qualquer etapa do funil, **When** a limpeza roda, **Then** nada muda nela, qualquer que seja a
    idade.
 4. **Given** o dashboard fechado no dia da limpeza, **When** ele abre, **Then** a limpeza roda uma vez.
@@ -145,17 +147,20 @@ dia continua marcada.
 **Limpeza automática**
 
 - **FR-009**: A limpeza automática MUST ser desligada por padrão e só ligada depois de a pessoa ver a prévia (quantas
-  vagas sairiam e quantas delas têm currículo, carta ou anotação) e confirmar. A prévia MUST avisar que a descrição da vaga removida
-  não é guardada (anotação, currículo e carta continuam registrados na ficha).
+  vagas sairiam e quantas delas têm currículo, carta ou anotação) e confirmar. A prévia MUST avisar que descrição, anotação,
+  currículos, cartas e respostas dessas vagas serão apagados sem volta, agora e nas próximas semanas.
 - **FR-010**: Ligada, ela MUST rodar uma vez a cada 7 dias; perdido o dia, MUST rodar na próxima vez que o dashboard
   estiver aberto e livre, uma vez só.
 - **FR-011**: Ela MUST remover do painel toda vaga fora do funil encontrada há 15 dias ou mais (o número de dias é
   ajustável), com ou sem nota e com ou sem currículo, carta ou anotação.
 - **FR-012**: Ela MUST NOT alterar vaga que está no funil.
-- **FR-013**: Remover é arquivar como na limpeza de hoje (ficha curta), para a vaga não voltar na busca. Arquivos
-  gerados MUST NOT ser apagados.
+- **FR-013**: Remover é arquivar (ficha curta), para a vaga não voltar na busca. A limpeza automática MUST apagar a
+  anotação e os arquivos de currículo, carta e respostas da vaga, seguindo as regras de apagar documentos já existentes
+  (spec 061): a ficha guarda só quantos havia e quando foram apagados; se um arquivo não puder ser apagado, a vaga fica
+  para a próxima limpeza, sem impedir as outras. Relatos, memória de respostas, dados de contato e currículos sem vaga
+  MUST NOT ser apagados.
 - **FR-014**: A página MUST mostrar a data da última limpeza, quantas vagas saíram e a data da próxima.
-- **FR-015**: A limpeza manual que já existe MUST continuar como está.
+- **FR-015**: A limpeza manual que já existe MUST continuar como está (ela já apaga os arquivos e mantém a anotação).
 
 **Busca perdida**
 
