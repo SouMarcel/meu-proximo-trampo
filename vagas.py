@@ -582,6 +582,44 @@ def completar_pendentes(avisar=None, conferir=None) -> dict:
 _LEITURA = threading.Lock()  # uma leitura de descrições por vez (Completar descrições e Forçar verificar)
 
 
+@_origem_linkedin("leitura")
+def ler_automatica(nome: str, vaga: dict, agora: datetime) -> str:
+    """Lê e grava uma descrição da fila automática; bloqueios não contam como tentativa."""
+    if not _LEITURA.acquire(blocking=False):
+        return "ocupado"
+    try:
+        if ocupada() is not None:
+            return "ocupado"
+        fonte = FONTES[nome]
+        _comum.esquecer()
+        parada = getattr(fonte, "parada", lambda: False)
+        if parada():
+            return "bloqueio"
+
+        copia = dict(vaga)
+        try:
+            texto = fonte.descrever(copia)
+        except Exception as e:
+            if parada():
+                return "bloqueio"
+            if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                banco.marcar_fora_do_ar(vaga["id"])
+                return "fora"
+            banco.registrar_falha_leitura(vaga["id"], agora)
+            return "falha"
+
+        if parada():
+            return "bloqueio"
+        texto = str(texto or "").strip()
+        if not texto:
+            banco.registrar_falha_leitura(vaga["id"], agora)
+            return "falha"
+        banco.completar_descricao(vaga["id"], texto, copia.get("tipo_emprego"))
+        return "lida"
+    finally:
+        _LEITURA.release()
+
+
 @_origem_linkedin("forcar")
 def descrever_uma(vid: str) -> dict:
     """A descrição de uma vaga só (spec 021, Forçar verificar): no máximo um pedido ao portal, pela descrever() da

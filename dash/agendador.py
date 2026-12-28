@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import banco
 import buscador
+import analise
 
 RAIZ = banco.DASH.parent
 INTERVALO = 30  # segundos entre uma olhada e outra
@@ -105,6 +106,98 @@ class Agendador:
                 self._devida = hoje
                 iniciou = self._tentar(agora, estado, hoje)
         self._retomadas(agora, config, estado, livre=self._devida is None and not iniciou)
+        if config["completar"]:
+            v = _vagas()
+            if not self.ocupado() and ag.leitura_liberada(v.ler_historico(), agora):
+                leituras = estado.get("leituras")
+                if not isinstance(leituras, dict):
+                    leituras = {}
+                proxima = leituras.get("proxima")
+                if not isinstance(proxima, dict):
+                    proxima = {}
+                lidas = leituras.get("lidas")
+                if not isinstance(lidas, dict):
+                    lidas = {}
+                dia = agora.date().isoformat()
+                if leituras.get("dia") != dia:
+                    lidas = {}
+                leituras["dia"] = dia
+                leituras["lidas"] = lidas
+                leituras.setdefault("ultima", None)
+
+                historico = v.ler_historico()
+                ultima_busca = None
+                for item in historico:
+                    if not isinstance(item, dict) or not item.get("fim"):
+                        continue
+                    try:
+                        fim = datetime.fromisoformat(str(item["fim"]))
+                    except (TypeError, ValueError):
+                        continue
+                    if (fim.tzinfo is None) != (agora.tzinfo is None):
+                        fim = fim.replace(tzinfo=agora.tzinfo)
+                    if ultima_busca is None or fim > ultima_busca:
+                        ultima_busca = fim
+
+                leituras["proxima"] = proxima
+                estado["leituras"] = leituras
+                ag.gravar_estado(estado)
+
+                for nome in efetivos.get("fontes", []):
+                    fonte = v.FONTES.get(nome)
+                    if (fonte is None or not hasattr(fonte, "descrever")
+                            or getattr(fonte, "COM_LOGIN", False)
+                            or v.fontes_em_espera([nome], pagina=False)):
+                        continue
+                    fila = banco.fila_leitura(fonte.PLATAFORMA, agora)
+                    if not fila:
+                        continue
+                    pausa_portal = fonte.pausa()["faixa"][0] if hasattr(fonte, "pausa") else 0
+
+                    prevista = None
+                    if isinstance(proxima.get(nome), str):
+                        try:
+                            prevista = datetime.fromisoformat(proxima[nome])
+                        except ValueError:
+                            pass
+                    if prevista is not None and (prevista.tzinfo is None) != (agora.tzinfo is None):
+                        prevista = prevista.replace(tzinfo=agora.tzinfo)
+                    if prevista is None or (ultima_busca is not None and prevista < ultima_busca):
+                        proxima[nome] = ag.proxima_leitura(agora, pausa_portal).isoformat(timespec="seconds")
+                        ag.gravar_estado(estado)
+                        continue
+                    if prevista > agora:
+                        continue
+
+                    proxima[nome] = ag.proxima_leitura(agora, pausa_portal).isoformat(timespec="seconds")
+                    ag.gravar_estado(estado)
+                    resultado = v.ler_automatica(nome, fila[0], agora)
+                    if resultado == "lida":
+                        lidas[nome] = int(lidas.get(nome) or 0) + 1
+                        leituras["ultima"] = agora.isoformat(timespec="seconds")
+                        estado["analise_pedida"] = agora.isoformat(timespec="seconds")
+                        ag.gravar_estado(estado)
+                        analise.FILA.pedir()
+                    elif resultado == "bloqueio" and not v.fontes_em_espera([nome], pagina=False):
+                        proxima[nome] = (agora + timedelta(hours=6)).isoformat(timespec="seconds")
+                        ag.gravar_estado(estado)
+
+            vagas_pendentes = banco.listar_vagas()
+            if any(not banco.arquivada(vaga) and not vaga.get("etapa")
+                   and vaga.get("triagem") == "pendente" and analise.precisa(vaga)
+                   for vaga in vagas_pendentes):
+                ultima_pedida = None
+                if isinstance(estado.get("analise_pedida"), str):
+                    try:
+                        ultima_pedida = datetime.fromisoformat(estado["analise_pedida"])
+                    except ValueError:
+                        pass
+                if ultima_pedida is not None and (ultima_pedida.tzinfo is None) != (agora.tzinfo is None):
+                    ultima_pedida = ultima_pedida.replace(tzinfo=agora.tzinfo)
+                if ultima_pedida is None or agora - ultima_pedida >= timedelta(minutes=30):
+                    estado["analise_pedida"] = agora.isoformat(timespec="seconds")
+                    ag.gravar_estado(estado)
+                    analise.FILA.pedir()
 
     def _retomadas(self, agora: datetime, config: dict, estado: dict, livre: bool) -> None:
         ag = _agendamento()

@@ -2,6 +2,7 @@
 Biblioteca padrão, sem chamadas a datetime.now() dentro das regras."""
 import json
 import os
+import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -14,6 +15,32 @@ ARQ_ESTADO = CACHE / "agendamento.json"
 ARQ_RETOMADAS = CACHE / "retomadas.json"
 INTERVALO_RETOMADA = timedelta(hours=6)
 TETO_SEM_AGENDADA = timedelta(hours=24)
+
+
+def leitura_liberada(historico: list[dict], agora: datetime) -> bool:
+    """A leitura espera duas horas depois do fim de qualquer busca registrada."""
+    if not isinstance(historico, list):
+        return True
+    for item in historico:
+        if not isinstance(item, dict) or not item.get("fim"):
+            continue
+        try:
+            fim = datetime.fromisoformat(str(item["fim"]))
+        except (TypeError, ValueError):
+            continue
+        if (fim.tzinfo is None) != (agora.tzinfo is None):
+            fim = fim.replace(tzinfo=None)
+            referencia = agora.replace(tzinfo=None)
+        else:
+            referencia = agora
+        if referencia - fim < timedelta(hours=2):
+            return False
+    return True
+
+
+def proxima_leitura(agora: datetime, pausa_portal: float = 0, sorteio=random.uniform) -> datetime:
+    """Próxima leitura após o intervalo aleatório de 1 a 5 minutos, respeitando a pausa do portal."""
+    return agora + timedelta(seconds=max(sorteio(60, 300), pausa_portal))
 
 
 def horario_de_hoje(ag: dict, agora: datetime) -> datetime:
