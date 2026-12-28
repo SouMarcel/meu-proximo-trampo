@@ -139,6 +139,14 @@ function BotaoMarcarTodas({
 }) {
   const [confirmar, setConfirmar] = useState(false)
   const [marcando, setMarcando] = useState(false)
+  // spec 065, FR-014: o botão que virou "Confirmar" fica desligado ~1 s (o duplo clique não confirma)
+  const [travado, setTravado] = useState(false)
+  useEffect(() => {
+    if (!confirmar) return
+    setTravado(true)
+    const t = setTimeout(() => setTravado(false), 1000)
+    return () => clearTimeout(t)
+  }, [confirmar])
   return (
     <span className="flex items-center gap-2">
       {confirmar && (
@@ -152,9 +160,10 @@ function BotaoMarcarTodas({
       )}
       <button
         type="button"
-        disabled={!podeGravar || marcando || !ids.length}
+        disabled={!podeGravar || marcando || !ids.length || (confirmar && travado)}
         onClick={async () => {
           if (!confirmar) return setConfirmar(true)
+          if (travado) return
           setMarcando(true)
           try {
             await onMarcar(ids)

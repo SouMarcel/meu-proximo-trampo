@@ -171,12 +171,13 @@ export const rascunho = (semIA: boolean) => pedir<EstadoPerfil>("POST", "/api/pe
 export const previa = (markdown?: string | null) =>
   pedir<Previa>("POST", "/api/perfil/previa", markdown == null ? {} : { markdown })
 
-export const gravar = (markdown: string, perfilVersao?: string | null) =>
-  pedir<{ gravado: string; anterior: string | null }>(
-    "PUT",
-    "/api/perfil",
-    perfilVersao !== undefined ? { markdown, perfil_versao: perfilVersao } : { markdown },
-  )
+/** confirmarSubstituir: a pessoa marcou "Entendo que N itens sairão" (spec 065, FR-013); sem isso, com aviso, o servidor recusa. */
+export const gravar = (markdown: string, perfilVersao?: string | null, confirmarSubstituir = false) =>
+  pedir<{ gravado: string; anterior: string | null }>("PUT", "/api/perfil", {
+    markdown,
+    ...(perfilVersao !== undefined ? { perfil_versao: perfilVersao } : {}),
+    ...(confirmarSubstituir ? { confirmar_substituir: true } : {}),
+  })
 
 export const filtrosPropostos = () => pedir<FiltrosPropostos>("GET", "/api/perfil/filtros-propostos")
 

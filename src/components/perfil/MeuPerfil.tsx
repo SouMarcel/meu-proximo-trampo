@@ -136,6 +136,17 @@ export default function MeuPerfil({
   const [sujo, setSujo] = useState(false)
   const [dica, setDica] = useState("")
   const [confirmar, setConfirmar] = useState(false)
+  // spec 065, emenda de 28/12: com aviso, gravar exige a caixa marcada (FR-013); o botão que virou "gravar" fica
+  // desligado ~1 s, para o segundo clique de um duplo clique em "Ver o que muda" não gravar (FR-014)
+  const [entendo, setEntendo] = useState(false)
+  const [travado, setTravado] = useState(false)
+  useEffect(() => {
+    setEntendo(false)
+    if (!confirmar) return
+    setTravado(true)
+    const t = setTimeout(() => setTravado(false), 1000)
+    return () => clearTimeout(t)
+  }, [confirmar])
   const [fp, setFp] = useState<FiltrosPropostos | { erro: string } | null>(null)
   const [cvs, setCvs] = useState<CurriculosDaPasta | null>(null)
   const [dc, setDc] = useState<PropostaDoCurriculo | null>(null)
@@ -682,8 +693,9 @@ export default function MeuPerfil({
         if (j) setConfirmar(true)
         return
       }
+      if (travado || (prev.aviso && !entendo)) return
       try {
-        const j = await perfilApi.gravar(md, prev.perfil_versao)
+        const j = await perfilApi.gravar(md, prev.perfil_versao, !!prev.aviso && entendo)
         onAviso(`Perfil gravado em ${j.gravado}${j.anterior ? `; a versão anterior ficou em ${j.anterior}` : ""}.`)
         setMd(null)
         setEditado(false)
@@ -823,7 +835,20 @@ export default function MeuPerfil({
             Desfazer edições
           </button>
         )}
-        <button type="button" disabled={so} onClick={gravar} className={BTN_PRI}>
+        {confirmar && prev.aviso && (
+          <label className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-400">
+            <input type="checkbox" checked={entendo} disabled={so} onChange={(ev) => setEntendo(ev.target.checked)} />
+            {prev.aviso.sairiam.length
+              ? `Entendo que ${prev.aviso.sairiam.length} ${prev.aviso.sairiam.length === 1 ? "item sairá" : "itens sairão"} do perfil`
+              : "Entendo que o perfil inteiro será substituído"}
+          </label>
+        )}
+        <button
+          type="button"
+          disabled={so || (confirmar && (travado || (!!prev.aviso && !entendo)))}
+          onClick={gravar}
+          className={BTN_PRI}
+        >
           {confirmar ? (prev.aviso ? "Gravar mesmo assim (substitui o perfil)" : "Confirmar e gravar") : e.existe_perfil ? "Ver o que muda" : "Gravar perfil"}
         </button>
       </>
