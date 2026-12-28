@@ -107,12 +107,9 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
     setPreviaLimpeza(null)
     setConfirmacaoLimpeza(null)
     try {
-      const r = await agendamentoApi.gravarLimpezaAutomatica(confirmar ? { ...dados, confirmar: true } : dados)
-      setValor(r.agendamento)
-      setLeituras(r.leituras)
-      setLimpeza(r.limpeza_automatica)
-      setAvisoLogin(r.aviso_login)
-      setPodeAlterar(r.pode_alterar)
+      await agendamentoApi.gravarLimpezaAutomatica(confirmar ? { ...dados, confirmar: true } : dados)
+      // o PUT devolve o estado da aba Limpeza: o desta aba é relido
+      setLimpeza((await agendamentoApi.ler()).limpeza_automatica)
       setDiasAntesConfirmacao(null)
     } catch (e) {
       if (ehErroApi(e) && e.status === 409 && e.dados?.previa) {
