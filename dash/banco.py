@@ -544,12 +544,87 @@ def _origem_link(doc: dict) -> None:
         doc["origem_link"] = origem
 
 
+TENTATIVAS_LEITURA = 3
+ESPERA_LEITURA_HORAS = 2
+
+
+def _limpeza_automatica() -> dict:
+    try:
+        filtros = _filtros()
+        return filtros.efetivos(filtros.ler_config())["limpeza_automatica"]
+    except Exception:
+        return {"ligada": False, "dias": 15}
+
+
+def entra_na_fila(v: dict) -> bool:
+    """A vaga ainda pode ter a descrição lida no portal (spec 066): anúncio no ar, menos de TENTATIVAS_LEITURA
+    falhas e, com a limpeza automática ligada, ainda dentro do prazo dela."""
+    if v.get("fora_do_ar_em"):
+        return False
+    if int(v.get("leitura_tentativas") or 0) >= TENTATIVAS_LEITURA:
+        return False
+    auto = _limpeza_automatica()
+    if auto.get("ligada") and fora_do_funil(v, int(auto["dias"])):
+        return False
+    return True
+
+
+def _espera_leitura_passou(tentada, agora_dt: datetime) -> bool:
+    if not tentada:
+        return True
+    try:
+        dt = datetime.fromisoformat(str(tentada))
+    except ValueError:
+        return True
+    if (dt.tzinfo is None) != (agora_dt.tzinfo is None):
+        dt = dt.replace(tzinfo=None)
+        agora_dt = agora_dt.replace(tzinfo=None)
+    return (agora_dt - dt) >= timedelta(hours=ESPERA_LEITURA_HORAS)
+
+
 def pendentes_de_descricao(plataforma: str) -> list[dict]:
     """Vagas da busca que ficaram sem descrição (limite de pedidos ou bloqueio do portal) e ainda esperam decisão no
     relatório: a fila da próxima busca, da mais recente para a mais antiga."""
     pend = [v for v in listar_vagas() if v.get("descricao_pendente") and v.get("plataforma") == plataforma
-            and v.get("triagem") == "pendente" and not v.get("etapa")]
+            and v.get("triagem") == "pendente" and not v.get("etapa") and entra_na_fila(v)]
     return sorted(pend, key=lambda v: (v.get("publicada_em") or "", v.get("encontrada_em") or ""), reverse=True)
+
+
+def fila_leitura(plataforma: str, agora_dt: datetime) -> list[dict]:
+    """Vagas sem descrição prontas para leitura no portal (spec 066): não arquivadas, sem etapa, triagem pendente,
+    da plataforma, aceitas por entra_na_fila e sem tentativa nas últimas 2 horas. Mais antiga primeiro."""
+    fila = [v for v in listar_vagas()
+            if not arquivada(v) and not v.get("etapa") and v.get("triagem") == "pendente"
+            and not str(v.get("descricao") or "").strip() and v.get("plataforma") == plataforma
+            and entra_na_fila(v) and _espera_leitura_passou(v.get("leitura_tentada_em"), agora_dt)]
+    return sorted(fila, key=lambda v: (_primeira_data(v, "encontrada_em", "criada_em") or "9999",
+                                       str(v.get("criada_em") or "9999"), str(v.get("id") or "")))
+
+
+def registrar_falha_leitura(vid: str, agora_dt: datetime) -> dict | None:
+    """Registra uma tentativa de leitura da descrição que falhou (spec 066), sem mexer em descricao_pendente."""
+    with escrita() as con:
+        doc = _ler(con, vid)
+        if doc is None:
+            return None
+        doc["leitura_tentativas"] = int(doc.get("leitura_tentativas") or 0) + 1
+        doc["leitura_tentada_em"] = agora_dt.isoformat(timespec="seconds")
+        doc["atualizada_em"] = agora()
+        _gravar(con, vid, doc)
+    return doc
+
+
+def marcar_fora_do_ar(vid: str) -> dict | None:
+    """Marca o anúncio como fora do ar no portal (spec 066) e tira descricao_pendente."""
+    with escrita() as con:
+        doc = _ler(con, vid)
+        if doc is None:
+            return None
+        doc["fora_do_ar_em"] = agora()
+        doc.pop("descricao_pendente", None)
+        doc["atualizada_em"] = agora()
+        _gravar(con, vid, doc)
+    return doc
 
 
 def completar_descricao(vid: str, descricao: str, tipo_emprego: list[str] | None = None) -> dict | None:
@@ -562,6 +637,8 @@ def completar_descricao(vid: str, descricao: str, tipo_emprego: list[str] | None
         if descricao:
             doc["descricao"] = descricao
             aplicar_integridade(doc)
+            for campo in ("leitura_tentativas", "leitura_tentada_em", "fora_do_ar_em"):
+                doc.pop(campo, None)
         if tipo_emprego:
             doc["tipo_emprego"] = tipo_emprego
         doc.pop("descricao_pendente", None)
@@ -597,6 +674,8 @@ def colar_descricao(vid: str, texto) -> dict:
         aplicar_integridade(doc)
         doc.pop("descricao_pendente", None)
         doc.pop("nota_dados_portal", None)
+        for campo in ("leitura_tentativas", "leitura_tentada_em", "fora_do_ar_em"):
+            doc.pop(campo, None)
         definitiva = isinstance(doc.get("aderencia"), (int, float)) and not doc.pop("nota_sem_descricao", None)
         if not definitiva:
             doc["analise_status"] = "pendente"
