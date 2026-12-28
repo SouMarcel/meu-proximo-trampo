@@ -583,13 +583,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, pp.previa(estado, None if markdown is None else str(markdown)))
             if metodo == "PUT" and caminho == "/api/perfil":
                 corpo = self._corpo()
+                perfil = pp.caminho_perfil()
+                atual = perfil.read_text(encoding="utf-8", errors="replace") if perfil.exists() else None
                 if "perfil_versao" in corpo:  # spec 065: o perfil não pode ter mudado com a revisão aberta
-                    perfil = pp.caminho_perfil()
-                    atual = perfil.read_text(encoding="utf-8", errors="replace") if perfil.exists() else None
                     if corpo["perfil_versao"] != pp.versao_perfil(atual):
                         return self._erro(409, "O perfil mudou depois que você abriu a Revisão. "
                                                "Veja de novo o que muda antes de gravar.")
-                destino, anterior = pp.gravar_perfil(str(corpo.get("markdown") or ""))
+                markdown = str(corpo.get("markdown") or "")
+                # spec 065, FR-013: com o aviso (rascunho antigo ou que tira itens), só grava com a confirmação à parte
+                if corpo.get("confirmar_substituir") is not True and \
+                        pp._aviso_substituir(estado.get("rascunho") or {}, atual, markdown, perfil):
+                    return self._erro(409, "Gravar substitui o perfil e tira itens dele. Marque a confirmação "
+                                           "na Revisão para gravar mesmo assim.")
+                destino, anterior = pp.gravar_perfil(markdown)
                 if estado.get("rascunho"):
                     estado["rascunho"]["gravado_em"] = pp._agora()
                 estado["etapa"] = "filtros"
