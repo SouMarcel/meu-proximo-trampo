@@ -1,5 +1,13 @@
 <!--
-Relatório de impacto da emenda (2026-11-26)
+Relatório de impacto da emenda (2026-12-28)
+- Versão: 5.6.0 → 5.7.0 (MINOR: regra nova no princípio V)
+- Princípio V, "Rotinas ligadas pela pessoa": leitura automática de descrições e limpeza automática vêm desligadas;
+  ligar vale para as execuções seguintes.
+- Motivo: vagas antigas ficavam sem descrição e sem nota, e o painel acumulava vagas fora do funil (spec 066).
+- Arquivos atualizados: AGENTS.md, README.md, dash/API.md.
+- Pendências: aba Agendamento da página (front).
+
+Emenda anterior (2026-11-26)
 - Versão: 5.5.0 → 5.6.0 (MINOR: princípio IV redefinido para os relatos)
 - Princípio IV: o relato fora do perfil.md vale só nos pedidos sobre a vaga em que foi escrito; nos demais, a base é
   só o perfil.md. Incorporar (pedido da pessoa) leva ao perfil o que não contradiz, com a versão anterior guardada, o
@@ -193,6 +201,11 @@ explícito da pessoa. A ferramenta mostra o que encontrou e o que uma vaga pede,
 próximo passo e espera. Nunca se candidata, nunca envia mensagem e nunca clica em
 "enviar" por ela (a candidatura assistida do princípio VI só preenche campos). Perguntas são poucas, objetivas e com opções quando possível.
 
+**Rotinas ligadas pela pessoa.** A leitura automática de descrições e a limpeza automática vêm desligadas. Ligar é o
+pedido explícito e vale para as execuções seguintes, até a pessoa desligar. Antes de ligar a limpeza, a ferramenta
+mostra quantas vagas sairiam e avisa que descrição, anotação, currículos, cartas e respostas das vagas removidas são
+apagados sem volta; mudar o número de dias pede nova confirmação. Vaga no funil de Aplicações nunca é alterada.
+
 ### VI. Respeito aos portais
 
 Preferir APIs públicas e oficiais; seguir os termos de cada fonte (citar a fonte e linkar a
@@ -306,4 +319,4 @@ semântica: MAJOR para remover ou redefinir princípio, MINOR para princípio ou
 PATCH para esclarecimento. Toda spec e todo plano conferem os princípios; desvio precisa de
 justificativa escrita no plano. Orientações do dia a dia ficam no README e nas skills.
 
-**Version**: 5.6.0 | **Ratified**: 2026-10-07 | **Last Amended**: 2026-11-26
+**Version**: 5.7.0 | **Ratified**: 2026-10-07 | **Last Amended**: 2026-12-28
