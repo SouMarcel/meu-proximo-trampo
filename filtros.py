@@ -678,17 +678,23 @@ def _limpeza_automatica_cfg(v) -> dict:
     return saida
 
 
-def salvar_limpeza_automatica(entrada) -> dict:
-    """Grava só a limpeza automática no config.json. Campo ausente fica como está; valor inválido dá erro."""
+def validar_limpeza_automatica(entrada, atual: dict | None = None) -> dict:
+    """Valida sem gravar. Campo ausente fica como está; valor inválido dá erro."""
     if not isinstance(entrada, dict):
         raise ValueError("limpeza automática inválida")
-    cfg = ler_config()
-    novos = _limpeza_automatica_cfg(cfg.get("limpeza_automatica"))
+    novos = dict(atual or limpeza_automatica_padrao())
     if "ligada" in entrada:
         novos["ligada"] = bool(entrada["ligada"])
     if "dias" in entrada:
         d = None if isinstance(entrada["dias"], bool) else entrada["dias"]
         novos["dias"] = _inteiro(d, "idade das vagas na limpeza automática", 1, 365)
+    return novos
+
+
+def salvar_limpeza_automatica(entrada) -> dict:
+    """Grava só a limpeza automática no config.json."""
+    cfg = ler_config()
+    novos = validar_limpeza_automatica(entrada, _limpeza_automatica_cfg(cfg.get("limpeza_automatica")))
     cfg["limpeza_automatica"] = novos
     _gravar(cfg)
     return novos

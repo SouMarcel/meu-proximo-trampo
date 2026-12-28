@@ -461,7 +461,12 @@ Critérios por grupo, no `config.json` (`limpeza`; padrão: os quatro ligados, 3
 Nunca entram: vaga já arquivada, `origem: manual`, etapa `salva`/`entrevista`/`proposta`, resultado `contratado`.
 `atualizada_em` nunca conta. A vaga com `curriculos`, `documentos` ou `anotacao` vem com `destaques` (motivos).
 
-**`GET /api/limpeza`** — `{criterios, arquivadas: number, tamanho_kb: number}`.
+**`GET /api/limpeza`** — `{criterios, automatica: {ligada, dias}, arquivadas: number, tamanho_kb: number}`.
+
+**`PUT /api/limpeza/automatica`** (spec 066; só neste computador, 403 fora) — corpo `{ligada?, dias?, confirmar?}`;
+`dias` (1 a 365) é a idade a partir da qual a vaga fora do funil de Aplicações é removida, uma vez por semana. Ligar, ou
+mudar `dias` com ela ligada, sem `confirmar: true` responde 409 `{erro, previa: {total, com_documentos,
+com_anotacao}}` e não grava. Desligar não pede confirmação. Resposta 200: o mesmo do `GET /api/limpeza`.
 
 **`PUT /api/limpeza`** — corpo `{criterios}`; grava só a chave `limpeza` (não depende dos outros filtros). Resposta
 igual ao `GET`; 400 com a regra que falhou (ex.: "prazo de Fora dos critérios deve ficar entre 1 e 365").

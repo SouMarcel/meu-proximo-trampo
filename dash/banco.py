@@ -1126,13 +1126,31 @@ def contar_arquivadas() -> int:
     return sum(1 for v in listar_vagas() if arquivada(v))
 
 
+def fora_do_funil(v: dict, dias: int, dia: str | None = None) -> bool:
+    """A vaga que a limpeza automática remove (spec 066): sem etapa (não está em Aplicações), não arquivada e
+    encontrada há `dias` ou mais. Vale também para a vaga adicionada à mão."""
+    desde = _primeira_data(v, "encontrada_em", "criada_em")
+    if arquivada(v) or v.get("etapa") or not desde:
+        return False
+    return (date.fromisoformat(dia or hoje()) - date.fromisoformat(desde)).days >= dias
+
+
+def prever_limpeza_automatica(dias: int, dia: str | None = None) -> dict:
+    """Quantas vagas a limpeza automática removeria agora, sem gravar nada."""
+    alvo = [v for v in listar_vagas() if fora_do_funil(v, dias, dia)]
+    return {"total": len(alvo),
+            "com_documentos": sum(1 for v in alvo if v.get("curriculos") or v.get("documentos")),
+            "com_anotacao": sum(1 for v in alvo if str(v.get("anotacao") or "").strip())}
+
+
 def limpar(ids: list[str] | None = None, crit: dict | None = None, incluir_destacadas: bool = False,
-           dia: str | None = None) -> dict:
+           dia: str | None = None, automatica_dias: int | None = None) -> dict:
     """Aplica a limpeza (spec 054, spec 061). Sem `ids` (terminal): todas as vagas dos grupos, menos as destacadas (a não ser
     com incluir_destacadas). Com `ids` (a página): só essas, se ainda estiverem num grupo (a pessoa as marcou, então
     a destacada entra). Arquiva com a ficha curta; o grupo sem_resposta passa a vaga para Encerrada com o resultado
     "sem_resposta". Arquivar apaga os documentos gerados da vaga (curriculo_ia.apagar_lote); falhas entram em
-    nao_arquivadas e a vaga continua como estava. Antes, uma cópia do banco; depois, o arquivo é compactado."""
+    nao_arquivadas e a vaga continua como estava. Antes, uma cópia do banco; depois, o arquivo é compactado.
+    Com `automatica_dias` (spec 066) os grupos não valem: sai toda vaga fora_do_funil, e a anotação também é apagada."""
     crit = _criterios_limpeza(crit)
     pedidos = None if ids is None else {str(i) for i in ids}
     antes = tamanho_kb()
@@ -1142,16 +1160,23 @@ def limpar(ids: list[str] | None = None, crit: dict | None = None, incluir_desta
     cia = _curriculo_ia()
     dia_limpeza = dia or hoje()
     with escrita() as con:
+        con.execute("BEGIN IMMEDIATE")  # ninguém move a vaga para o funil enquanto os arquivos dela são apagados
         for vid, dados in con.execute("SELECT id, dados FROM vagas ORDER BY id").fetchall():
             if pedidos is not None and vid not in pedidos:
                 continue
             doc = json.loads(dados)
             doc["id"] = vid
-            achou = grupo_limpeza(doc, crit, dia)
-            if not achou or (pedidos is None and not incluir_destacadas and destaques(doc)):
-                continue
+            if automatica_dias is not None:
+                if not fora_do_funil(doc, automatica_dias, dia):
+                    continue
+                acao = "arquivar"
+            else:
+                achou = grupo_limpeza(doc, crit, dia)
+                if not achou or (pedidos is None and not incluir_destacadas and destaques(doc)):
+                    continue
+                acao = ACAO_LIMPEZA[achou[0]]
             entraram.add(vid)
-            if ACAO_LIMPEZA[achou[0]] == "encerrar":
+            if acao == "encerrar":
                 doc.update(etapa="encerrada", resultado="sem_resposta", etapa_em=dia_limpeza, atualizada_em=agora())
                 encerradas += 1
             else:
@@ -1176,6 +1201,8 @@ def limpar(ids: list[str] | None = None, crit: dict | None = None, incluir_desta
                         doc["documentos_apagados"] = contagem
                         doc.pop("curriculos", None)
                         doc.pop("documentos", None)
+                if automatica_dias is not None:
+                    doc.pop("anotacao", None)
                 doc = _ficha_curta(doc)
                 arquivadas += 1
             _gravar(con, vid, doc)

@@ -1019,7 +1019,8 @@ class Handler(BaseHTTPRequestHandler):
                                 "verificando_agora": analise.FILA.agora()})
 
     def _estado_limpeza(self) -> dict:
-        return {"criterios": filtros.efetivos(filtros.ler_config())["limpeza"],
+        cfg = filtros.efetivos(filtros.ler_config())
+        return {"criterios": cfg["limpeza"], "automatica": cfg["limpeza_automatica"],
                 "arquivadas": banco.contar_arquivadas(), "tamanho_kb": banco.tamanho_kb()}
 
     def _limpeza(self, metodo: str, caminho: str):
@@ -1032,6 +1033,8 @@ class Handler(BaseHTTPRequestHandler):
             corpo = self._corpo()
             filtros.salvar_limpeza(corpo.get("criterios") if isinstance(corpo, dict) else None)
             return self._json(200, self._estado_limpeza())
+        if metodo == "PUT" and caminho == "/api/limpeza/automatica":
+            return self._limpeza_automatica()
         if metodo == "POST" and caminho == "/api/limpeza/aplicar":
             corpo = self._corpo()
             ids = corpo.get("ids") if isinstance(corpo, dict) else None
@@ -1040,6 +1043,20 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("ids inválidos: uma lista de 1 a 2000 vagas")
             return self._json(200, banco.limpar(ids))
         return self._erro(404 if metodo in ("GET", "PUT", "POST") else 405, "rota não encontrada")
+
+    def _limpeza_automatica(self):
+        """Ligar a limpeza automática, ou mudar a idade com ela ligada, exige a prévia e `confirmar` (spec 066)."""
+        if not self._local():
+            return self._erro(403, SO_LOCAL_PERFIL)
+        corpo = self._corpo()
+        atual = filtros.efetivos(filtros.ler_config())["limpeza_automatica"]
+        novos = filtros.validar_limpeza_automatica(corpo, atual)
+        if novos["ligada"] and novos != atual and corpo.get("confirmar") is not True:
+            return self._json(409, {"erro": "confirme: descrição, anotação, currículos, cartas e respostas das vagas "
+                                            "removidas são apagados sem volta",
+                                    "previa": banco.prever_limpeza_automatica(novos["dias"])})
+        filtros.salvar_limpeza_automatica(corpo)
+        return self._json(200, self._estado_limpeza())
 
     def _agendamento(self, metodo: str, caminho: str):
         """Busca agendada e retomada (spec 064): estado para a página e alterações locais."""
