@@ -92,7 +92,9 @@ class Agendador:
                         and x.get("triagem") == "pendente" and not str(x.get("descricao") or "").strip()
                         and banco.entra_na_fila(x))
         hoje = leituras.get("dia") == agora.date().isoformat()
-        horas = sorted(h for h in (leituras.get("proxima") or {}).values() if isinstance(h, str))
+        esperas = v.fontes_em_espera(nomes, pagina=False)
+        ate = {e["nome"]: e["ate"] for e in esperas}  # portal em espera: nada é lido antes do fim dela
+        horas = sorted(max(h, ate.get(n, h)) for n, h in (leituras.get("proxima") or {}).items() if isinstance(h, str))
         fins = [str(i["fim"]) for i in v.ler_historico() if i.get("fim")]
         if horas and fins:  # o horário sorteado antes da busca não vale durante as 2 h de espera
             liberada = datetime.fromisoformat(max(fins)) + timedelta(hours=2)
@@ -110,7 +112,7 @@ class Agendador:
                              "proxima": horas[0] if horas and pendentes else None,
                              "lidas_hoje": sum((leituras.get("lidas") or {}).values()) if hoje else 0,
                              "espera": [{k: e[k] for k in ("portal", "ate", "motivo")}
-                                        for e in v.fontes_em_espera(nomes, pagina=False)]},
+                                        for e in esperas]},
                 "limpeza_automatica": {**limpeza, "ultima": ultima, "proxima": proxima}}
 
     def tick(self, agora: datetime) -> None:
