@@ -908,6 +908,30 @@ class TestGravarConfereVersao(Base):
         self.assertEqual(st, 200)
         self.assertIn("Três", destino.read_text(encoding="utf-8"))
 
+    def test_aviso_exige_confirmacao(self):
+        """Emenda de 28/12 (FR-013): com o aviso, o servidor só grava com confirmar_substituir (duplo clique não grava)."""
+        destino = self.tmp / "perfil.md"
+        destino.write_text("# Meu perfil de carreira\n- Item que entrou depois\n- Outro item\n", encoding="utf-8")
+        texto = destino.read_text(encoding="utf-8")
+        pp.salvar({**pp.carregar(), "rascunho": {"origem": "ia", "gerado_em": "2020-01-01T00:00:00"}})
+        novo = {"markdown": "# Meu perfil de carreira\n- Só o rascunho antigo\n", "perfil_versao": pp.versao_perfil(texto)}
+        for _ in range(2):  # os dois cliques de um duplo clique, sem a caixa marcada
+            st, r = self.pedir(novo)
+            self.assertEqual(st, 409)
+            self.assertIn("Marque a confirmação", r["erro"])
+        self.assertEqual(destino.read_text(encoding="utf-8"), texto)
+        st, _ = self.pedir({**novo, "confirmar_substituir": True})
+        self.assertEqual(st, 200)
+        self.assertIn("Só o rascunho antigo", destino.read_text(encoding="utf-8"))
+
+    def test_sem_aviso_grava_sem_confirmacao(self):
+        """Rascunho mais novo que o perfil e sem itens a perder: grava como antes, sem a caixa."""
+        destino = self.tmp / "perfil.md"
+        destino.write_text("# Meu perfil de carreira\n- Um\n", encoding="utf-8")
+        pp.salvar({**pp.carregar(), "rascunho": {"origem": "ia", "gerado_em": "2999-01-01T00:00:00"}})
+        st, _ = self.pedir({"markdown": "# Meu perfil de carreira\n- Um\n- Dois\n"})
+        self.assertEqual(st, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

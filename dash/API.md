@@ -554,7 +554,7 @@ A pergunta `ingles` ("Qual o seu nível de inglês?") saiu; a resposta antiga co
 | `DELETE /api/perfil/material/{id}` [local] | — | estado | Remover material |
 | `POST /api/perfil/rascunho` [local] | `{sem_ia?: bool}` | estado (com `rascunho`; as escolhas do rascunho anterior com o mesmo campo e o mesmo valor já vêm marcadas, spec 065) | Gerar rascunho com IA / Montar sem IA / Refazer o rascunho (com IA, até minutos) |
 | `POST /api/perfil/previa` [local] | `{markdown?}` | `{markdown, diagnostico: [{tipo: falta\|fraco\|info, mensagem, pergunta, ir}], textos: [{nome, texto}], diferencas: [{tipo: "+"\|"-", texto}]\|null, conflitos_pendentes, perfil_versao: string\|null, aviso: {rascunho_em: string\|null, perfil_em, sairiam: string[], pode_refazer}\|null}` | Diagnóstico, Revisão, "Ver o que muda" |
-| `PUT /api/perfil` [local] | `{markdown*, perfil_versao?}` | `{gravado: caminho, anterior: caminho\|null}`; 409 quando `perfil_versao` não é a do perfil gravado | Gravar perfil / Confirmar e gravar (a versão anterior é guardada) |
+| `PUT /api/perfil` [local] | `{markdown*, perfil_versao?, confirmar_substituir?}` | `{gravado: caminho, anterior: caminho\|null}`; 409 quando `perfil_versao` não é a do perfil gravado, ou quando há `aviso` (rascunho antigo ou itens que sairiam) e `confirmar_substituir` não é `true` (spec 065, FR-013) | Gravar perfil / Confirmar e gravar (a versão anterior é guardada) |
 | `GET /api/perfil/filtros-propostos` | — | `{filtros, mudancas: [{campo, atual, proposto}], avisos, sugestao_en}` | passo Filtros |
 | `POST /api/perfil/filtros-propostos` [local] | `{sugerir_en: true}` | idem, com cargos em inglês sugeridos pela IA | Sugerir os cargos em inglês |
 

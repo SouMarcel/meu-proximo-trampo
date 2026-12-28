@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-27
 
-**Status**: Concluída (2026-11-27)
+**Status**: Concluída (2026-11-27); emenda de 28/12 (FR-013, FR-014) em andamento
 
 **Input**: User description: "Conflitos do Meu perfil mais claros e seguros. (1) Na aba Conflitos, depois que a pessoa
 escolhe e clica em Continuar, os conflitos já resolvidos ficam recolhidos num resumo "N resolvidos (mudar)" em vez de
@@ -14,6 +14,13 @@ literalmente no perfil.md; o comentário passa a ser uma nota separada, mostrada
 Na Revisão, aviso quando o rascunho do assistente é mais antigo que o perfil.md gravado (o perfil mudou depois, por
 exemplo por relatos incorporados ou edição), dizendo que gravar substitui o perfil e o que se perderia, com a opção de
 refazer o rascunho a partir do perfil atual. Ferramenta pública (master): nada específico de uma pessoa."
+
+## Emenda de 28/12: gravar com aviso só com confirmação à parte
+
+No uso real, um rascunho antigo foi gravado por cima do perfil sem que a pessoa clicasse em "Gravar mesmo assim". O
+servidor e a página da época mandavam e mostravam o aviso; a causa provável é o duplo clique: o botão "Ver o que muda"
+vira "Gravar mesmo assim" no mesmo lugar assim que a prévia volta (em menos de 0,1 s), e o segundo clique grava. A
+emenda (FR-013 e FR-014) separa a confirmação do botão e faz o servidor exigi-la.
 
 ## Contexto
 
@@ -148,6 +155,12 @@ aparece, só a frase de que todos estão resolvidos.
   anterior do perfil continua guardada a cada gravação, como hoje.
 - **FR-012**: Gravar pela Revisão MUST recusar quando o perfil gravado mudou depois que a Revisão mostrou o que muda,
   pedindo para ver de novo.
+- **FR-013** (emenda de 28/12): Com o aviso da Revisão (FR-003), gravar MUST exigir uma confirmação separada do botão:
+  a pessoa marca "Entendo que N itens sairão do perfil" e só então o botão grava. O servidor MUST recusar (409) a
+  gravação com aviso que não traga essa confirmação, para que nenhum clique repetido ou outro cliente da página grave
+  por engano.
+- **FR-014** (emenda de 28/12): Um botão que troca de função no mesmo lugar (de "ver" para "gravar" ou "confirmar") MUST
+  ficar desligado por cerca de 1 segundo depois da troca, para que o segundo clique de um duplo clique não confirme.
 
 ### Key Entities
 
@@ -169,6 +182,8 @@ aparece, só a frase de que todos estão resolvidos.
 - **SC-003**: Ao voltar à aba Conflitos com tudo resolvido, a pessoa vê numa só tela que não falta nada, sem precisar
   rolar a lista de conflitos.
 - **SC-004**: A aba Conflitos nunca mostra um conflito resolvido em visita anterior.
+- **SC-005** (emenda): Com o aviso, nenhuma sequência de cliques no botão de gravar substitui o perfil sem a caixa de
+  confirmação marcada; o servidor recusa o pedido sem a confirmação em 100% dos testes.
 
 ## Assumptions
 

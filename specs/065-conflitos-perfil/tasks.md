@@ -93,6 +93,17 @@ por mim no front (patch).
 - [X] T010 Teste na branch pessoal (merge na branch pessoal, front pelo build local da `frontend-react`), quickstart US1 a US3;
   com o OK: `master`, push, PR do front pela Action, `git merge master` na branch pessoal, apagar worktree e branch.
 
+## Phase 6: Emenda de 28/12 (FR-013, FR-014): gravar com aviso só com confirmação à parte
+
+- [X] T011 `dash/servidor.py`: `PUT /api/perfil` calcula o aviso (`pp._aviso_substituir`) com o texto recebido e, com
+  aviso, recusa (409) sem `confirmar_substituir: true`; teste em `tests/test_primeiros_passos.py` (servidor real):
+  sem a confirmação recusa e o perfil não muda; com ela grava; sem aviso grava como hoje.
+- [X] T012 Front `MeuPerfil.tsx`: com `prev.aviso`, caixa "Entendo que N itens sairão do perfil" no quadro de
+  confirmação; o botão só grava com ela marcada e manda `confirmar_substituir`; `perfil.ts` com o campo novo.
+- [X] T013 Front: botão que troca de função fica desligado ~1 s depois da troca (Revisão do Meu perfil e "marcar todas"
+  do `TriageReport.tsx`).
+- [ ] T014 `dash/API.md`; suíte; tsc e build do front; teste na branch pessoal; com o OK, `master`, push, PR do front.
+
 ## Dependencies & Execution Order
 
 - T001 → T002, T003, T006 (mesmo arquivo; em sequência).
