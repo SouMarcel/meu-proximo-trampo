@@ -24,6 +24,15 @@ class TestEstado(Base):
         self.assertEqual(r["leituras"]["pendentes"], 1)
         self.assertEqual(r["limpeza_automatica"]["proxima"], "2026-06-08T10:00:00")
 
+    def test_proxima_leitura_espera_duas_horas_depois_da_busca(self):
+        filtros.CONFIG.write_text('{"fontes": ["linkedin"]}', encoding="utf-8")
+        gravar(vaga("sem", plataforma="LinkedIn", descricao="", encontrada_em=antes(1, banco.hoje())))
+        with mock.patch.object(agendamento, "ARQ_ESTADO", self.tmp / "ag.json"), \
+                mock.patch.object(agendador._vagas(), "ler_historico", return_value=[{"fim": "2026-06-02T09:00:00"}]):
+            agendamento.gravar_estado({"leituras": {"proxima": {"linkedin": "2026-06-02T08:55:00"}}})
+            r = agendador.Agendador()._estado_066(datetime(2026, 6, 2, 10))
+        self.assertEqual(r["leituras"]["proxima"], "2026-06-02T11:00:00")
+
 
 if __name__ == "__main__":
     unittest.main()

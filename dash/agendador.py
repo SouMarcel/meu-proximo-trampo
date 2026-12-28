@@ -93,6 +93,10 @@ class Agendador:
                         and banco.entra_na_fila(x))
         hoje = leituras.get("dia") == agora.date().isoformat()
         horas = sorted(h for h in (leituras.get("proxima") or {}).values() if isinstance(h, str))
+        fins = [str(i["fim"]) for i in v.ler_historico() if i.get("fim")]
+        if horas and fins:  # o horário sorteado antes da busca não vale durante as 2 h de espera
+            liberada = datetime.fromisoformat(max(fins)) + timedelta(hours=2)
+            horas[0] = max(horas[0], liberada.isoformat(timespec="seconds"))
         limpeza = cfg["limpeza_automatica"]
         ultima = estado.get("limpeza") if isinstance(estado.get("limpeza"), dict) else None
         proxima = None

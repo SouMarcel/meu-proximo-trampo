@@ -46,7 +46,7 @@ vai no `.cache/agendamento.json`, por `agendamento.ler_estado/gravar_estado`) e 
 
 ## Fase 5: Fechamento
 
-- [ ] T010 [D major] Aba Agendamento e avisos na branch `frontend-react`
+- [X] T010 [D major] Aba Agendamento e avisos na branch `frontend-react`
 - [X] T011 Emenda 5.7.0 da constituição, `AGENTS.md`, `README.md`, skill `buscar-vagas`
 - [ ] T012 Validação do [quickstart.md](quickstart.md); teste na branch pessoal com o OK da pessoa
 
