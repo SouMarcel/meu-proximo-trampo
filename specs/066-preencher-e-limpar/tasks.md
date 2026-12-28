@@ -22,7 +22,7 @@ vai no `.cache/agendamento.json`, por `agendamento.ler_estado/gravar_estado`) e 
 - [X] T002 [US2] Seletor fora do funil, arquivar uma vaga (apaga anotação e documentos, relê antes), prévia e execução
   em `dash/banco.py`; rotas com confirmação em `dash/servidor.py` e contrato em `dash/API.md`; testes em
   `tests/test_limpeza_automatica.py`
-- [ ] T003 [D minor] [US2] O relógio roda a limpeza devida (7 dias) em `dash/agendador.py`; comando em `vagas.py`
+- [X] T003 [D minor] [US2] O relógio roda a limpeza devida (7 dias) em `dash/agendador.py`; comando em `vagas.py`
   (`--completar`, `--limpeza-automatica`, `--dias`, `--confirmar`)
 
 ## Fase 3: US1, leitura automática (P1)

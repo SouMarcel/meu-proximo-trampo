@@ -1044,6 +1044,31 @@ def cmd_agendamento(args) -> int:
         mudar["ligado"] = False
     if args.continuar is not None:
         mudar["continuar"] = (args.continuar == "sim")
+    if args.completar is not None:
+        mudar["completar"] = (args.completar == "sim")
+
+    mudar_limpeza = {}
+    if args.limpeza_automatica is not None:
+        mudar_limpeza["ligada"] = (args.limpeza_automatica == "sim")
+    if args.dias is not None:
+        mudar_limpeza["dias"] = args.dias
+    efetivos_atuais = filtros.efetivos(filtros.ler_config())
+    limpeza_atual = efetivos_atuais["limpeza_automatica"]
+    try:
+        if mudar:
+            filtros.validar_agendamento(mudar, efetivos_atuais["agendamento"])
+        limpeza_nova = (filtros.validar_limpeza_automatica(mudar_limpeza, limpeza_atual)
+                        if mudar_limpeza else limpeza_atual)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if (limpeza_nova["ligada"] and limpeza_nova != limpeza_atual and not args.confirmar):
+        previa = banco.prever_limpeza_automatica(limpeza_nova["dias"])
+        print("Confirme: descrição, anotação, currículos, cartas e respostas das vagas removidas são apagados sem volta.")
+        print(f"Prévia: {previa['total']} vagas, {previa['com_documentos']} com documentos, "
+              f"{previa['com_anotacao']} com anotação.")
+        print("Use --confirmar para gravar.")
+        return 1
 
     if mudar:
         try:
@@ -1054,11 +1079,15 @@ def cmd_agendamento(args) -> int:
         if args.continuar == "nao":
             agendamento.apagar_retomadas()
 
+    if mudar_limpeza:
+        filtros.salvar_limpeza_automatica(mudar_limpeza)
+
     if args.cancelar_retomada:
         agendamento.cancelar_retomada(args.cancelar_retomada)
 
     cfg = filtros.ler_config()
     ag = filtros.efetivos(cfg)["agendamento"]
+    limpeza = filtros.efetivos(cfg)["limpeza_automatica"]
     agora = datetime.now()
     estado = agendamento.ler_estado()
     proxima = agendamento.proxima_agendada(ag, agora, estado)
@@ -1066,10 +1095,20 @@ def cmd_agendamento(args) -> int:
     ligado_str = f"ligada às {ag['horario']}" if ag.get("ligado") else f"desligada (horário: {ag.get('horario', '08:00')})"
     print(f"Busca agendada: {ligado_str}")
     print(f"Continuar de onde parou: {'sim' if ag.get('continuar') else 'não'}")
+    print(f"Completar descrições: {'sim' if ag.get('completar') else 'não'}")
+    print(f"Limpeza automática: {'ligada' if limpeza['ligada'] else 'desligada'} ({limpeza['dias']} dias)")
     if proxima:
         print(f"Próxima busca: {proxima}")
     else:
         print("Próxima busca: nenhuma")
+
+    ultima_limpeza = estado.get("limpeza")
+    if isinstance(ultima_limpeza, dict) and ultima_limpeza.get("em"):
+        print(f"Última limpeza automática: {ultima_limpeza['em']} — "
+              f"{ultima_limpeza.get('removidas', 0)} removidas, "
+              f"{ultima_limpeza.get('nao_removidas', 0)} não removidas")
+    else:
+        print("Última limpeza automática: nenhuma")
 
     retomadas = agendamento.ler_retomadas()
     for nome, ret in retomadas.items():
@@ -1133,6 +1172,10 @@ def main() -> int:
     p6.add_argument("--ligar", help="liga no horário HH:MM")
     p6.add_argument("--desligar", action="store_true", help="desliga a busca agendada")
     p6.add_argument("--continuar", choices=["sim", "nao"], help="continua de onde parou após espera")
+    p6.add_argument("--completar", choices=["sim", "nao"], help="completa descrições pendentes")
+    p6.add_argument("--limpeza-automatica", choices=["sim", "nao"], help="liga ou desliga a limpeza automática")
+    p6.add_argument("--dias", type=int, help="idade mínima das vagas na limpeza automática (1 a 365)")
+    p6.add_argument("--confirmar", action="store_true", help="confirma a limpeza automática irreversível")
     p6.add_argument("--cancelar-retomada", metavar="NOME", help="cancela a retomada do portal indicado")
 
     args = ap.parse_args()

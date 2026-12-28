@@ -132,6 +132,23 @@ def gravar_estado(estado: dict) -> None:
     os.replace(tmp, ARQ_ESTADO)
 
 
+def limpeza_devida(estado: dict, agora: datetime) -> bool:
+    """A limpeza automática é devida sem data válida ou após sete dias."""
+    limpeza = estado.get("limpeza") if isinstance(estado, dict) else None
+    em = limpeza.get("em") if isinstance(limpeza, dict) else None
+    if not isinstance(em, str) or not em:
+        return True
+    try:
+        ultima = datetime.fromisoformat(em)
+    except (TypeError, ValueError):
+        return True
+    if ultima.tzinfo is not None and agora.tzinfo is None:
+        ultima = ultima.replace(tzinfo=None)
+    elif agora.tzinfo is not None and ultima.tzinfo is None:
+        ultima = ultima.replace(tzinfo=agora.tzinfo)
+    return agora - ultima >= timedelta(days=7)
+
+
 def registrar_evento(estado: dict, evento: dict, dia: str | None = None) -> dict:
     """Põe o evento no começo de estado["historico"] (até MAX_EVENTOS), e se dia vier grava estado["dia"] = dia. Devolve o estado."""
     if "historico" not in estado or not isinstance(estado["historico"], list):

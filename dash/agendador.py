@@ -79,8 +79,18 @@ class Agendador:
     def tick(self, agora: datetime) -> None:
         ag = _agendamento()
         fm = _filtros()
-        config = fm.efetivos(fm.ler_config())["agendamento"]
+        efetivos = fm.efetivos(fm.ler_config())
+        config = efetivos["agendamento"]
         estado = ag.ler_estado()
+        limpeza = efetivos["limpeza_automatica"]
+        if limpeza["ligada"] and ag.limpeza_devida(estado, agora) and not self.ocupado():
+            estado["limpeza"] = {"em": agora.isoformat(timespec="seconds"),
+                                 "removidas": 0, "nao_removidas": 0}
+            ag.gravar_estado(estado)
+            resultado = banco.limpar(automatica_dias=limpeza["dias"])
+            estado["limpeza"]["removidas"] = resultado["arquivadas"]
+            estado["limpeza"]["nao_removidas"] = len(resultado["nao_arquivadas"])
+            ag.gravar_estado(estado)
         hoje = agora.date().isoformat()
         iniciou = False
         if self._devida == hoje:
