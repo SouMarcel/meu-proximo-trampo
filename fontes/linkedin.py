@@ -263,7 +263,7 @@ def _baixar(url: str) -> str:
         registrar_pedido(tipo, e.code)
         if e.code in (429, 999, 401, 403) or 300 <= e.code < 400:
             raise _bloquear(_motivo(e.code)) from None
-        raise _comum.FonteErro(f"o LinkedIn respondeu {e.code}") from None
+        raise _comum.FonteErro(f"o LinkedIn respondeu {e.code}", codigo=e.code) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         registrar_pedido(tipo, "rede")
         raise _comum.FonteErro(f"não consegui falar com o LinkedIn ({getattr(e, 'reason', e)})") from None

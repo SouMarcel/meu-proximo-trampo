@@ -29,7 +29,7 @@ vai no `.cache/agendamento.json`, por `agendamento.ler_estado/gravar_estado`) e 
 
 **Teste independente**: portal falso e relógio falso.
 
-- [ ] T004 [US1] `codigo=e.code` nos downloads de LinkedIn, Nerdin, FullStack e `_comum.baixar_pagina`
+- [X] T004 [US1] `codigo=e.code` nos downloads de LinkedIn, Nerdin, FullStack e `_comum.baixar_pagina`
   (atalho: Startup Jobs e MyGreenhouse contam como falha comum)
 - [ ] T005 [D minor] [US1] Fila, tentativas e fora do ar em `dash/banco.py`
 - [ ] T006 [D minor] [US1] Uma leitura por portal no relógio: 2 h após a busca, 1 a 5 min, bloqueio

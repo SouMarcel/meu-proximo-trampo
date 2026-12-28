@@ -102,7 +102,7 @@ def _baixar(url: str) -> str:
     except urllib.error.HTTPError as e:
         if e.code in BLOQUEIOS:
             raise _bloquear(f"código {e.code}") from None
-        raise _comum.FonteErro(f"a Nerdin respondeu {e.code}") from None
+        raise _comum.FonteErro(f"a Nerdin respondeu {e.code}", codigo=e.code) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise _comum.FonteErro(f"não consegui falar com a Nerdin ({getattr(e, 'reason', e)})") from None
     if "login" in final.lower():

@@ -281,7 +281,7 @@ def baixar_pagina(url: str, o_portal: str, antes, bloquear, sinais_login: tuple[
     except urllib.error.HTTPError as e:
         if e.code in BLOQUEIOS:
             raise bloquear(f"código {e.code}") from None
-        raise FonteErro(f"{o_portal} respondeu {e.code}") from None
+        raise FonteErro(f"{o_portal} respondeu {e.code}", codigo=e.code) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise FonteErro(f"não consegui falar com {o_portal} ({getattr(e, 'reason', e)})") from None
     if any(s in urlsplit(final).path.lower() for s in sinais_login):
