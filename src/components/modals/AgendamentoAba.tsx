@@ -5,9 +5,9 @@
 import { useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
 import * as agendamentoApi from "../../services/api/agendamento"
-import { mensagemDeErro } from "../../services/api"
+import { ehErroApi, mensagemDeErro } from "../../services/api"
 import { AvisoSoLeitura } from "../../contexto/Ferramenta"
-import type { Agendamento } from "../../types/api"
+import type { Agendamento, LeiturasAgendamento, LimpezaAutomatica, PreviaLimpezaAutomatica } from "../../types/api"
 
 const SEC = "space-y-2 pb-4 border-b border-slate-100 dark:border-slate-800 last:border-0"
 const H = "font-bold text-sm text-slate-900 dark:text-white"
@@ -20,13 +20,31 @@ const AVISO_AMBAR =
 const BOTAO =
   "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed transition"
 
+function formatarIso(iso: string | null | undefined) {
+  if (!iso) return "Ainda não"
+  const data = new Date(iso)
+  return Number.isNaN(data.getTime())
+    ? iso
+    : data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+}
+
 export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) {
   const [valor, setValor] = useState<Agendamento | null>(null)
+  const [leituras, setLeituras] = useState<LeiturasAgendamento | null>(null)
+  const [limpeza, setLimpeza] = useState<LimpezaAutomatica | null>(null)
   const [avisoLogin, setAvisoLogin] = useState<string | null>(null)
   const [podeAlterar, setPodeAlterar] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState(false)
   const [erro, setErro] = useState("")
+  const [salvandoLimpeza, setSalvandoLimpeza] = useState(false)
+  const [erroLimpeza, setErroLimpeza] = useState("")
+  const [previaLimpeza, setPreviaLimpeza] = useState<PreviaLimpezaAutomatica | null>(null)
+  const [confirmacaoLimpeza, setConfirmacaoLimpeza] = useState<{
+    ligada: boolean
+    dias: number
+  } | null>(null)
+  const [diasAntesConfirmacao, setDiasAntesConfirmacao] = useState<number | null>(null)
 
   useEffect(() => {
     let vivo = true
@@ -35,8 +53,11 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
       .then((r) => {
         if (!vivo) return
         setValor(r.agendamento)
+        setLeituras(r.leituras)
+        setLimpeza(r.limpeza_automatica)
         setAvisoLogin(r.aviso_login)
         setPodeAlterar(r.pode_alterar)
+        setDiasAntesConfirmacao(null)
       })
       .catch((e) => vivo && setErro(mensagemDeErro(e, "Não foi possível ler o agendamento.")))
     return () => {
@@ -68,6 +89,8 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
     try {
       const r = await agendamentoApi.gravar(valor)
       setValor(r.agendamento)
+      setLeituras(r.leituras)
+      setLimpeza(r.limpeza_automatica)
       setAvisoLogin(r.aviso_login)
       setPodeAlterar(r.pode_alterar)
       setSalvo(true)
@@ -78,9 +101,45 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
     }
   }
 
+  const aplicarLimpeza = async (dados: { ligada: boolean; dias: number }, confirmar = false) => {
+    setSalvandoLimpeza(true)
+    setErroLimpeza("")
+    setPreviaLimpeza(null)
+    setConfirmacaoLimpeza(null)
+    try {
+      const r = await agendamentoApi.gravarLimpezaAutomatica(confirmar ? { ...dados, confirmar: true } : dados)
+      setValor(r.agendamento)
+      setLeituras(r.leituras)
+      setLimpeza(r.limpeza_automatica)
+      setAvisoLogin(r.aviso_login)
+      setPodeAlterar(r.pode_alterar)
+      setDiasAntesConfirmacao(null)
+    } catch (e) {
+      if (ehErroApi(e) && e.status === 409 && e.dados?.previa) {
+        setPreviaLimpeza(e.dados.previa)
+        setConfirmacaoLimpeza(dados)
+      } else {
+        setErroLimpeza(mensagemDeErro(e, "Não foi possível alterar a limpeza automática."))
+      }
+    } finally {
+      setSalvandoLimpeza(false)
+    }
+  }
+
+  const mudarLigadaLimpeza = (ligada: boolean) => {
+    if (!limpeza) return
+    void aplicarLimpeza({ ligada, dias: limpeza.dias })
+  }
+
+  const salvarDiasLimpeza = () => {
+    if (!limpeza) return
+    void aplicarLimpeza({ ligada: limpeza.ligada, dias: limpeza.dias })
+  }
+
   const livre = podeSalvar && podeAlterar && !salvando
 
   return (
+    <>
     <section className={SEC}>
       <h4 className={H}>Busca agendada</h4>
       {!podeSalvar && <AvisoSoLeitura />}
@@ -123,9 +182,35 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
           </span>
         </span>
       </label>
+      <label className="flex items-start gap-2 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+        <input
+          type="checkbox"
+          checked={valor.completar}
+          disabled={!livre}
+          onChange={(e) => mudar({ completar: e.target.checked })}
+          className="w-4 h-4 mt-0.5 accent-indigo-600"
+        />
+        <span>
+          <b>Completar o que falta durante o dia</b>
+          <span className={`block ${DICA}`}>
+            2 horas depois da busca, lê uma descrição por vez em cada portal, a cada 1 a 5 minutos, e manda para a nota.
+          </span>
+        </span>
+      </label>
+      {leituras && (
+        <p className={DICA}>
+          Pendentes: <b>{leituras.pendentes}</b> · Lidas hoje: <b>{leituras.lidas_hoje}</b> · Próxima leitura:{" "}
+          <b>{formatarIso(leituras.proxima)}</b> · Portais em espera:{" "}
+          <b>
+            {leituras.espera.length
+              ? leituras.espera.map((item) => item.portal).join(", ")
+              : "nenhum"}
+          </b>
+        </p>
+      )}
       <p className={DICA}>
-        A busca agendada roda só com o dashboard ligado. Se ele estiver desligado no horário, a busca daquele dia não
-        roda. Se você buscar à mão nas 4 horas antes, a agendada do dia é pulada. Portais com login ficam de fora.
+        Se o dashboard estiver desligado no horário, a busca roda quando ele abrir. Se houve uma busca nas 4 horas
+        antes, a agendada é pulada. Portais com login ficam de fora.
       </p>
       {avisoLogin && <p className={AVISO_AMBAR}>{avisoLogin}</p>}
       {erro && (
@@ -144,5 +229,107 @@ export default function AgendamentoAba({ podeSalvar }: { podeSalvar: boolean }) 
         )}
       </div>
     </section>
+    <section className={SEC}>
+      <h4 className={H}>Limpeza automática</h4>
+      {limpeza ? (
+        <div className="space-y-3">
+          <label className="flex items-center gap-2 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+            <input
+              type="checkbox"
+              checked={limpeza.ligada}
+              disabled={!livre || salvandoLimpeza}
+              onChange={(e) => mudarLigadaLimpeza(e.target.checked)}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            <b>Limpeza automática ligada</b>
+          </label>
+          <div>
+            <label htmlFor="limpeza-dias" className={ROTULO}>
+              Remover vagas após quantos dias
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="limpeza-dias"
+                type="number"
+                min={1}
+                max={365}
+                value={limpeza.dias}
+                disabled={!livre}
+                onChange={(e) => {
+                  if (diasAntesConfirmacao === null) setDiasAntesConfirmacao(limpeza.dias)
+                  setLimpeza({ ...limpeza, dias: Number(e.target.value) })
+                }}
+                className={`${CAMPO} w-24`}
+              />
+              <button
+                type="button"
+                onClick={salvarDiasLimpeza}
+                disabled={!livre || salvandoLimpeza || limpeza.dias < 1 || limpeza.dias > 365}
+                className={BOTAO}
+              >
+                {salvandoLimpeza ? "Salvando…" : "Salvar"}
+              </button>
+            </div>
+          </div>
+          <p className={DICA}>
+            Última limpeza:{" "}
+            <b>
+              {limpeza.ultima
+                ? `${formatarIso(limpeza.ultima.em)} — ${limpeza.ultima.removidas} removidas, ${limpeza.ultima.nao_removidas} não removidas`
+                : "ainda não ocorreu"}
+            </b>
+            {" "}· Próxima limpeza: <b>{formatarIso(limpeza.proxima)}</b>
+          </p>
+          <p className={DICA}>
+            Vaga no funil de Aplicações nunca é removida.
+          </p>
+          {erroLimpeza && (
+            <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+              {erroLimpeza}
+            </p>
+          )}
+          {previaLimpeza && confirmacaoLimpeza && (
+            <div className={AVISO_AMBAR}>
+              <p>
+                Prévia: <b>{previaLimpeza.total}</b> vagas seriam removidas;{" "}
+                <b>{previaLimpeza.com_documentos}</b> têm documentos e{" "}
+                <b>{previaLimpeza.com_anotacao}</b> têm anotação.
+              </p>
+              <p className="mt-2">
+                Descrição, anotação, currículos, cartas e respostas dessas vagas são apagados sem volta, agora e nas próximas semanas.
+              </p>
+              <div className="flex gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={() => void aplicarLimpeza(confirmacaoLimpeza, true)}
+                  disabled={salvandoLimpeza}
+                  className={BOTAO}
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviaLimpeza(null)
+                    setConfirmacaoLimpeza(null)
+                    if (limpeza && diasAntesConfirmacao !== null) {
+                      setLimpeza({ ...limpeza, dias: diasAntesConfirmacao })
+                    }
+                    setDiasAntesConfirmacao(null)
+                  }}
+                  disabled={salvandoLimpeza}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className={DICA}>Carregando a limpeza automática…</p>
+      )}
+    </section>
+    </>
   )
 }

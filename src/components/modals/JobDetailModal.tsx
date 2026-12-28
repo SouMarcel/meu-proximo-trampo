@@ -357,7 +357,14 @@ export default function JobDetailModal({
                 ))}
               </div>
 
-              {vaga.descricao_pendente && (
+              {vaga.fora_do_ar_em ? (
+                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <p className="text-xs text-rose-800 dark:text-rose-200">
+                    <b>Anúncio fora do ar</b>
+                  </p>
+                </div>
+              ) : vaga.descricao_pendente ? (
                 <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                   <p className="text-xs text-amber-800 dark:text-amber-200">
@@ -365,7 +372,7 @@ export default function JobDetailModal({
                     Completar descrições, em Vagas Nacionais ou Vagas Internacionais; só então a vaga ganha nota.
                   </p>
                 </div>
-              )}
+              ) : null}
 
               {(vaga.motivo_fora || []).length > 0 && (
                 <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-800 dark:text-rose-200">
@@ -376,7 +383,13 @@ export default function JobDetailModal({
               <OrigemDoLink vaga={vaga} />
               <BlocoIntegridade vaga={vaga} />
 
-              {(!vaga.descricao || vaga.descricao_pendente || vaga.nota_dados_portal) && (
+              {!vaga.fora_do_ar_em && (vaga.leitura_tentativas ?? 0) >= 3 && !vaga.descricao && (
+                <p className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+                  Não foi possível ler a descrição: cole o texto do anúncio.
+                </p>
+              )}
+
+              {!vaga.fora_do_ar_em && (!vaga.descricao || vaga.descricao_pendente || vaga.nota_dados_portal) && (
                 <ColarDescricao vagaId={vaga.id} onAviso={onAviso} />
               )}
 

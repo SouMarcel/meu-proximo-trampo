@@ -149,6 +149,10 @@ export interface Vaga {
   publicada_em?: string | null
   descricao?: string
   descricao_pendente?: boolean
+  /** A vaga deixou de estar disponível no portal. */
+  fora_do_ar_em?: string
+  /** Tentativas feitas para ler a descrição pelo sistema. */
+  leitura_tentativas?: number
   /** Data ISO de quando a pessoa colou a descrição (spec 057). */
   descricao_colada?: string
   salario?: string
@@ -466,6 +470,28 @@ export interface Agendamento {
   ligado: boolean
   horario: string
   continuar: boolean
+  completar: boolean
+}
+
+export interface LeiturasAgendamento {
+  pendentes: number
+  ultima: string | null
+  proxima: string | null
+  lidas_hoje: number
+  espera: { portal: string; ate: string; motivo: string }[]
+}
+
+export interface LimpezaAutomatica {
+  ligada: boolean
+  dias: number
+  ultima: { em: string; removidas: number; nao_removidas: number } | null
+  proxima: string | null
+}
+
+export interface PreviaLimpezaAutomatica {
+  total: number
+  com_documentos: number
+  com_anotacao: number
 }
 
 export interface RetomadaAgendada {
@@ -491,6 +517,8 @@ export interface EventoAgendamento {
 export interface EstadoAgendamento {
   agendamento: Agendamento
   proxima: string | null
+  leituras: LeiturasAgendamento
+  limpeza_automatica: LimpezaAutomatica
   hoje: {
     situacao: "rodou" | "pulada" | "perdida" | "falha" | "devida" | "rodando"
     em?: string
