@@ -463,7 +463,10 @@ def executar(cfg: dict, f: dict, nomes_fontes: list[str], por_termo: int, pausa:
             fora.append(v)
         else:
             candidatas.append(v)
-    descricoes_completadas = ler_descricoes(candidatas, fora, rodam, erros, avisar, conferir)
+    puxar_banco = not (so_consultas is not None and _completar_ligado())
+    with _LEITURA:
+        descricoes_completadas = ler_descricoes(candidatas, fora, rodam, erros, avisar, conferir,
+                                                puxar_banco=puxar_banco)
     bloqueados = [n for n in rodaram if hasattr(FONTES[n], "parada") and callable(getattr(FONTES[n], "parada", None))
                   and FONTES[n].parada()]
     for v in candidatas + fora:  # o candidatas.md e a nota pelo chat já leem o texto limpo (spec 034)
@@ -506,47 +509,91 @@ def com_aviso(v: dict) -> bool:
     return (v.get("integridade") or {}).get("veredito") == "atencao"
 
 
+LIMITE_DESCRICOES_COMPLETAR = 3
+PAUSA_DESCRICOES_COMPLETAR = 30.0
+
+
+def _completar_ligado() -> bool:
+    try:
+        return bool(filtros.efetivos(filtros.ler_config())["agendamento"]["completar"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def ler_descricoes(candidatas: list[dict], fora: list[dict], nomes_fontes: list[str], erros: list[str], avisar,
-                   conferir) -> list[dict]:
+                   conferir, *, puxar_banco: bool = True, completar: bool | None = None,
+                   relogio=None, dormir=None) -> list[dict]:
     """Descrições dos portais cuja busca não traz o texto, só das vagas que vão para o relatório.
 
     Portal com MAX_DESCRICOES (ex.: LinkedIn): no máximo N pedidos por busca, contando os que falham, nesta ordem:
     as vagas do dashboard com descrição pendente, as candidatas novas e as fora dos critérios, das mais recentes
-    para as mais antigas. Candidata que fica sem texto (limite, bloqueio ou espera) sai com descricao_pendente;
-    as pendentes do dashboard tratadas agora voltam na lista devolvida, para gravar_resultado completar."""
+    para as mais antigas. Com completar ligado, o limite cai para no máximo 3 por portal, com 30 s entre leituras.
+    Candidata que fica sem texto (limite, bloqueio ou espera) sai com descricao_pendente; anúncio 404/410 sai como
+    fora do ar; vaga do banco com leitura vazia sem bloqueio registra falha de leitura."""
+    completar = _completar_ligado() if completar is None else bool(completar)
+    relogio = relogio or time.monotonic
+    dormir = dormir or time.sleep
     por_plataforma = {x.PLATAFORMA: x for x in FONTES.values()}
     recentes = lambda lista: sorted(lista, key=lambda v: v.get("publicada_em") or "", reverse=True)
     ids_busca = {v["id"] for v in candidatas + fora}
     ids_cand = {v["id"] for v in candidatas}
     fila = []
-    for nome in nomes_fontes:
-        fonte = FONTES.get(nome)
-        if getattr(fonte, "MAX_DESCRICOES", None) and hasattr(fonte, "descrever"):
-            fila += [(v, fonte, True) for v in banco.pendentes_de_descricao(fonte.PLATAFORMA)
-                     if v["id"] not in ids_busca]
+    if puxar_banco:
+        for nome in nomes_fontes:
+            fonte = FONTES.get(nome)
+            if getattr(fonte, "MAX_DESCRICOES", None) and hasattr(fonte, "descrever"):
+                fila += [(v, fonte, True) for v in banco.pendentes_de_descricao(fonte.PLATAFORMA)
+                         if v["id"] not in ids_busca]
     fila += [(v, por_plataforma.get(v["plataforma"]), False) for v in recentes(candidatas) + recentes(fora)]
     fila = [(v, fonte, do_banco) for v, fonte, do_banco in fila if hasattr(fonte, "descrever")]
     usadas: dict[str, int] = {}
+    ultima_leitura: dict[str, float] = {}
     completadas = []
     for i, (v, fonte, do_banco) in enumerate(fila, 1):
         conferir()
         limite = getattr(fonte, "MAX_DESCRICOES", None)
+        if limite is not None and completar:
+            limite = min(limite, LIMITE_DESCRICOES_COMPLETAR)
         parada = getattr(fonte, "parada", lambda: False)
         pulada = limite is not None and (usadas.get(fonte.NOME, 0) >= limite or parada())  # sem pedido
+        fora_do_ar = False
         if not pulada:
+            if completar and limite is not None and fonte.NOME in ultima_leitura:
+                alvo = ultima_leitura[fonte.NOME] + PAUSA_DESCRICOES_COMPLETAR
+                while True:
+                    conferir()
+                    falta = alvo - relogio()
+                    if falta <= 0:
+                        break
+                    dormir(min(falta, 0.5))
             usadas[fonte.NOME] = usadas.get(fonte.NOME, 0) + 1
             try:
                 v["descricao"] = fonte.descrever(v)
             except Exception as e:  # cada portal tem o seu tipo de erro; a vaga segue com o que já tinha
                 erros.append(f"{fonte.NOME}: descrição de {v['id']}: {e}")
+                if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                    fora_do_ar = True
+            if completar and limite is not None:
+                ultima_leitura[fonte.NOME] = relogio()
         avisar({"etapa": "descricoes", "lidas": i, "total": len(fila)})
+        if fora_do_ar:
+            if do_banco:
+                banco.marcar_fora_do_ar(v["id"])
+            else:
+                v["fora_do_ar_em"] = datetime.now().isoformat(timespec="seconds")
+            continue
         if limite is None:
             continue
-        pendente = not v.get("descricao") and (pulada or parada())  # erro só da vaga (ex.: removida): não fica
-        if do_banco and not pendente:
-            completadas.append({"id": v["id"], "descricao": v.get("descricao") or "",
-                                "tipo_emprego": v.get("tipo_emprego") or []})
-        elif not do_banco and pendente and v["id"] in ids_cand:
+        texto = str(v.get("descricao") or "").strip()
+        pendente = not texto and (pulada or parada())
+        if do_banco:
+            if not pendente:
+                if texto:
+                    completadas.append({"id": v["id"], "descricao": texto,
+                                        "tipo_emprego": v.get("tipo_emprego") or []})
+                else:
+                    banco.registrar_falha_leitura(v["id"], datetime.now())
+        elif pendente and v["id"] in ids_cand:
             v["descricao_pendente"] = True
     return completadas
 
@@ -563,16 +610,17 @@ def contar_pendentes() -> int:
 @_origem_linkedin("completar")
 def completar_pendentes(avisar=None, conferir=None) -> dict:
     """Só as descrições pendentes, sem buscar vagas novas (spec 019): a mesma fila da busca (ler_descricoes), com
-    o mesmo limite por portal, a pausa e a parada no bloqueio. Durante a espera do portal, nenhum pedido.
+    o mesmo limite por portal, a pausa e a parada no bloqueio. Lê os portais livres mesmo com outro em espera.
     Devolve {"completadas", "restantes", "espera", "erros"}."""
     nomes = fontes_com_pendentes()
     _comum.esquecer()  # estado de bloqueio da busca anterior; a espera gravada continua valendo
-    espera = fontes_em_espera(nomes)
+    em_espera = {e["nome"] for e in fontes_em_espera(nomes)}
+    livres = [n for n in nomes if n not in em_espera and banco.pendentes_de_descricao(FONTES[n].PLATAFORMA)]
     erros: list[str] = []
     completadas = 0
-    if not espera:
+    if livres:
         with _LEITURA:
-            lidas = ler_descricoes([], [], nomes, erros, avisar or (lambda evento: None), conferir or (lambda: None))
+            lidas = ler_descricoes([], [], livres, erros, avisar or (lambda evento: None), conferir or (lambda: None))
         completadas = sum(1 for c in lidas if banco.completar_descricao(c["id"], c.get("descricao") or "",
                                                                          c.get("tipo_emprego")))
     return {"completadas": completadas, "restantes": contar_pendentes(), "espera": fontes_em_espera(nomes),
@@ -580,6 +628,44 @@ def completar_pendentes(avisar=None, conferir=None) -> dict:
 
 
 _LEITURA = threading.Lock()  # uma leitura de descrições por vez (Completar descrições e Forçar verificar)
+
+
+@_origem_linkedin("leitura")
+def ler_automatica(nome: str, vaga: dict, agora: datetime) -> str:
+    """Lê e grava uma descrição da fila automática; bloqueios não contam como tentativa."""
+    if not _LEITURA.acquire(blocking=False):
+        return "ocupado"
+    try:
+        if ocupada() is not None:
+            return "ocupado"
+        fonte = FONTES[nome]
+        _comum.esquecer()
+        parada = getattr(fonte, "parada", lambda: False)
+        if parada():
+            return "bloqueio"
+
+        copia = dict(vaga)
+        try:
+            texto = fonte.descrever(copia)
+        except Exception as e:
+            if parada():
+                return "bloqueio"
+            if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                banco.marcar_fora_do_ar(vaga["id"])
+                return "fora"
+            banco.registrar_falha_leitura(vaga["id"], agora)
+            return "falha"
+
+        if parada():
+            return "bloqueio"
+        texto = str(texto or "").strip()
+        if not texto:
+            banco.registrar_falha_leitura(vaga["id"], agora)
+            return "falha"
+        banco.completar_descricao(vaga["id"], texto, copia.get("tipo_emprego"))
+        return "lida"
+    finally:
+        _LEITURA.release()
 
 
 @_origem_linkedin("forcar")
@@ -606,7 +692,10 @@ def descrever_uma(vid: str) -> dict:
         copia = dict(v)
         try:
             texto = fonte.descrever(copia)  # a fonte pode preencher copia["tipo_emprego"]
-        except Exception:  # cada portal tem o seu tipo de erro
+        except Exception as e:  # cada portal tem o seu tipo de erro
+            if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                banco.marcar_fora_do_ar(vid)
+                return {"descricao": "", "motivo": "vazia"}
             parou = getattr(fonte, "parada", lambda: False)()
             return {"descricao": "", "motivo": "bloqueio" if parou else "erro"}
     finally:
@@ -925,7 +1014,7 @@ def gravar_resultado(dados: dict, avals: list[dict] | None = None, sem_avaliacao
             "outras_plataformas": c.get("outras_plataformas", []),
             "area": area, "pais_vaga": pais_vaga, "idioma": filtros.idioma_da_vaga(c),
             **{k: c[k] for k in ("restricao_local", "ats", "moeda", "modelo_trabalho", "tipo_emprego",
-                                 "descricao_pendente", *banco.DADOS_PORTAL) if c.get(k)},  # o que a fonte informa
+                                 "descricao_pendente", "fora_do_ar_em", *banco.DADOS_PORTAL) if c.get(k)},  # o que a fonte informa
             **({"sinais": s} if (s := filtros.sinais(c, f)) else {}),  # patrocínio de visto, relocation…
             **analise,
             "triagem": "pendente", "triada_em": None,
@@ -1044,6 +1133,31 @@ def cmd_agendamento(args) -> int:
         mudar["ligado"] = False
     if args.continuar is not None:
         mudar["continuar"] = (args.continuar == "sim")
+    if args.completar is not None:
+        mudar["completar"] = (args.completar == "sim")
+
+    mudar_limpeza = {}
+    if args.limpeza_automatica is not None:
+        mudar_limpeza["ligada"] = (args.limpeza_automatica == "sim")
+    if args.dias is not None:
+        mudar_limpeza["dias"] = args.dias
+    efetivos_atuais = filtros.efetivos(filtros.ler_config())
+    limpeza_atual = efetivos_atuais["limpeza_automatica"]
+    try:
+        if mudar:
+            filtros.validar_agendamento(mudar, efetivos_atuais["agendamento"])
+        limpeza_nova = (filtros.validar_limpeza_automatica(mudar_limpeza, limpeza_atual)
+                        if mudar_limpeza else limpeza_atual)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if (limpeza_nova["ligada"] and limpeza_nova != limpeza_atual and not args.confirmar):
+        previa = banco.prever_limpeza_automatica(limpeza_nova["dias"])
+        print("Confirme: descrição, anotação, currículos, cartas e respostas das vagas removidas são apagados sem volta.")
+        print(f"Prévia: {previa['total']} vagas, {previa['com_documentos']} com documentos, "
+              f"{previa['com_anotacao']} com anotação.")
+        print("Use --confirmar para gravar.")
+        return 1
 
     if mudar:
         try:
@@ -1054,11 +1168,15 @@ def cmd_agendamento(args) -> int:
         if args.continuar == "nao":
             agendamento.apagar_retomadas()
 
+    if mudar_limpeza:
+        filtros.salvar_limpeza_automatica(mudar_limpeza)
+
     if args.cancelar_retomada:
         agendamento.cancelar_retomada(args.cancelar_retomada)
 
     cfg = filtros.ler_config()
     ag = filtros.efetivos(cfg)["agendamento"]
+    limpeza = filtros.efetivos(cfg)["limpeza_automatica"]
     agora = datetime.now()
     estado = agendamento.ler_estado()
     proxima = agendamento.proxima_agendada(ag, agora, estado)
@@ -1066,10 +1184,20 @@ def cmd_agendamento(args) -> int:
     ligado_str = f"ligada às {ag['horario']}" if ag.get("ligado") else f"desligada (horário: {ag.get('horario', '08:00')})"
     print(f"Busca agendada: {ligado_str}")
     print(f"Continuar de onde parou: {'sim' if ag.get('continuar') else 'não'}")
+    print(f"Completar descrições: {'sim' if ag.get('completar') else 'não'}")
+    print(f"Limpeza automática: {'ligada' if limpeza['ligada'] else 'desligada'} ({limpeza['dias']} dias)")
     if proxima:
         print(f"Próxima busca: {proxima}")
     else:
         print("Próxima busca: nenhuma")
+
+    ultima_limpeza = estado.get("limpeza")
+    if isinstance(ultima_limpeza, dict) and ultima_limpeza.get("em"):
+        print(f"Última limpeza automática: {ultima_limpeza['em']} — "
+              f"{ultima_limpeza.get('removidas', 0)} removidas, "
+              f"{ultima_limpeza.get('nao_removidas', 0)} não removidas")
+    else:
+        print("Última limpeza automática: nenhuma")
 
     retomadas = agendamento.ler_retomadas()
     for nome, ret in retomadas.items():
@@ -1133,6 +1261,10 @@ def main() -> int:
     p6.add_argument("--ligar", help="liga no horário HH:MM")
     p6.add_argument("--desligar", action="store_true", help="desliga a busca agendada")
     p6.add_argument("--continuar", choices=["sim", "nao"], help="continua de onde parou após espera")
+    p6.add_argument("--completar", choices=["sim", "nao"], help="completa descrições pendentes")
+    p6.add_argument("--limpeza-automatica", choices=["sim", "nao"], help="liga ou desliga a limpeza automática")
+    p6.add_argument("--dias", type=int, help="idade mínima das vagas na limpeza automática (1 a 365)")
+    p6.add_argument("--confirmar", action="store_true", help="confirma a limpeza automática irreversível")
     p6.add_argument("--cancelar-retomada", metavar="NOME", help="cancela a retomada do portal indicado")
 
     args = ap.parse_args()

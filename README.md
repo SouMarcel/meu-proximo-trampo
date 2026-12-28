@@ -369,9 +369,8 @@ a página aberta pela extensão Live Server (`dash/front/index.html`); e o
 
    **Busca agendada** (Buscar vagas → aba **Agendamento**): marque "Buscar todo dia" e escolha o
    horário; com o dashboard ligado, a busca roda sozinha uma vez por dia, com os filtros salvos e a
-   análise automática, sem as perguntas do botão. Ela não roda se o dashboard estava desligado no
-   horário (há uma tolerância de 15 minutos, para o computador que sai do modo de espera) nem se você
-   buscou à mão nas 4 horas antes. Portais com login ficam de fora (rodam só no botão Buscar). A caixa
+   análise automática, sem as perguntas do botão. Se o dashboard estava desligado no horário, a busca
+   roda uma vez quando ele abrir (mesmo no dia seguinte). Ela é pulada se houve uma busca nas 4 horas antes. Portais com login ficam de fora (rodam só no botão Buscar). A caixa
    **Continuar de onde parou** cuida dos bloqueios: quando um portal bloqueia no meio de uma busca
    (agendada, pela página, pelo terminal ou pelo chat), a ferramenta guarda as consultas que faltaram e,
    a cada 6 horas, tenta de novo só isso e as descrições pendentes daquele portal, até ele terminar, até
@@ -380,6 +379,17 @@ a página aberta pela extensão Live Server (`dash/front/index.html`); e o
    próxima busca, o que aconteceu hoje e as retomadas marcadas, com Cancelar. Pelo terminal:
    `vagas.py agendamento` (mostra), `--ligar 08:00`, `--desligar`, `--continuar sim|nao` e
    `--cancelar-retomada linkedin`.
+
+   **Completar o que falta durante o dia** (`vagas.py agendamento --completar sim`): com o dashboard
+   aberto, 2 horas depois da última busca a ferramenta lê uma descrição por vez em cada portal, em intervalos
+   sorteados de 1 a 5 minutos, da vaga mais antiga para a mais nova, e manda para a nota. No bloqueio, só aquele
+   portal espera. Depois de 3 tentativas a vaga fica para você colar a descrição; anúncio fora do ar não é mais lido.
+   Com isso ligado, cada busca lê no máximo 3 descrições por portal.
+
+   **Limpeza automática** (`vagas.py agendamento --limpeza-automatica sim --dias 15`; mostra a prévia e só grava com
+   `--confirmar`): uma vez por semana, remove toda vaga **fora do funil de Aplicações** encontrada há 15 dias ou mais,
+   apagando **sem volta** a descrição, a anotação e os currículos, cartas e respostas dela. Perdido o dia, roda quando
+   o dashboard abrir. Vaga no funil não é tocada.
 
    Na mesma janela, a aba **Limpeza** guarda os critérios para arquivar vagas antigas (fora dos critérios,
    esperando decisão, não seguidas e sem resposta), com a prévia antes de arquivar (spec 054).

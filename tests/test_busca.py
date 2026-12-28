@@ -189,13 +189,14 @@ class TestDescricoesPendentes(Base):  # spec 015, US1 (limite) e US2
     def test_erro_da_vaga_tira_a_marca(self):
         vagas.gravar_resultado(self.buscar(), sem_avaliacao=True, status_sem_nota="pendente")
         fonte_falsa.MAX_DESCRICOES = 3
-        with mock.patch.object(fonte_falsa, "descrever", side_effect=ValueError("respondeu 404")), \
+        with mock.patch.object(fonte_falsa, "descrever",
+                               side_effect=vagas._comum.FonteErro("respondeu 404", codigo=404)), \
                 mock.patch.object(fonte_falsa, "parada", lambda: False, create=True):
             r = self.buscar()
-        self.assertEqual(len(r["descricoes_completadas"]), 2)
+        self.assertEqual(r["descricoes_completadas"], [])
         self.assertTrue(any("respondeu 404" in e for e in r["erros"]))
-        vagas.gravar_resultado(r, sem_avaliacao=True, status_sem_nota="pendente")
         self.assertEqual(banco.pendentes_de_descricao("Falsa"), [])
+        self.assertTrue(all(v.get("fora_do_ar_em") for v in banco.listar_vagas() if not v.get("descricao") and v["triagem"] == "pendente"))
 
     def test_descartada_ou_no_quadro_sai_da_fila(self):
         vagas.gravar_resultado(self.buscar(), sem_avaliacao=True, status_sem_nota="pendente")

@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import banco
 import buscador
+import analise
 
 RAIZ = banco.DASH.parent
 INTERVALO = 30  # segundos entre uma olhada e outra
@@ -43,7 +44,7 @@ class Agendador:
     def __init__(self):
         self._parar = threading.Event()
         self._thread: threading.Thread | None = None
-        self._devida: str | None = None  # data (ISO) da busca que já deve rodar e espera ficar livre
+        self._devida: str | None = None  # slot ISO da busca que já deve rodar e espera ficar livre
 
     def iniciar(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -74,27 +75,176 @@ class Agendador:
         origem = b_est.get("origem") if isinstance(b_est, dict) else None
         esta_rodando = buscador.BUSCA.rodando() or (b_est.get("situacao") not in ("concluida", "cancelada", "falha", "ociosa", "externa", "interrompida") if isinstance(b_est, dict) else False)
         rodando = b_est if (origem == "agendada" and esta_rodando) else None
-        return _agendamento().estado_para_pagina(agora, devida=self._devida is not None, rodando=rodando)
+        pagina = _agendamento().estado_para_pagina(agora, devida=self._devida is not None, rodando=rodando)
+        return {**pagina, **self._estado_066(agora or datetime.now())}
+
+    def _estado_066(self, agora: datetime) -> dict:
+        """Leituras automáticas e limpeza automática para a página (spec 066)."""
+        v, fm = _vagas(), _filtros()
+        cfg = fm.efetivos(fm.ler_config())
+        estado = _agendamento().ler_estado()
+        leituras = estado.get("leituras") if isinstance(estado.get("leituras"), dict) else {}
+        nomes = [n for n in cfg.get("fontes", []) if hasattr(v.FONTES.get(n), "descrever")
+                 and not getattr(v.FONTES[n], "COM_LOGIN", False)]
+        plataformas = {v.FONTES[n].PLATAFORMA for n in nomes}
+        pendentes = sum(1 for x in banco.listar_vagas()
+                        if x.get("plataforma") in plataformas and not banco.arquivada(x) and not x.get("etapa")
+                        and x.get("triagem") == "pendente" and not str(x.get("descricao") or "").strip()
+                        and banco.entra_na_fila(x))
+        hoje = leituras.get("dia") == agora.date().isoformat()
+        horas = sorted(h for h in (leituras.get("proxima") or {}).values() if isinstance(h, str))
+        limpeza = cfg["limpeza_automatica"]
+        ultima = estado.get("limpeza") if isinstance(estado.get("limpeza"), dict) else None
+        proxima = None
+        if limpeza["ligada"]:
+            try:
+                proxima = (datetime.fromisoformat(ultima["em"]) + timedelta(days=7)).isoformat(timespec="seconds")
+            except (TypeError, KeyError, ValueError):
+                proxima = agora.isoformat(timespec="seconds")
+        return {"completar": cfg["agendamento"]["completar"],
+                "leituras": {"pendentes": pendentes, "ultima": leituras.get("ultima"),
+                             "proxima": horas[0] if horas and pendentes else None,
+                             "lidas_hoje": sum((leituras.get("lidas") or {}).values()) if hoje else 0,
+                             "espera": [{k: e[k] for k in ("portal", "ate", "motivo")}
+                                        for e in v.fontes_em_espera(nomes, pagina=False)]},
+                "limpeza_automatica": {**limpeza, "ultima": ultima, "proxima": proxima}}
 
     def tick(self, agora: datetime) -> None:
         ag = _agendamento()
         fm = _filtros()
-        config = fm.efetivos(fm.ler_config())["agendamento"]
+        efetivos = fm.efetivos(fm.ler_config())
+        config = efetivos["agendamento"]
         estado = ag.ler_estado()
-        hoje = agora.date().isoformat()
-        iniciou = False
-        if self._devida == hoje:
-            iniciou = self._tentar(agora, estado, hoje)
-        else:
-            situacao, motivo = ag.decidir_agendada(config, agora, estado, _vagas().ler_historico())
-            if situacao in ("perdida", "pulada"):
-                ag.registrar_evento(estado, {"tipo": "agendada", "situacao": situacao,
-                                             "em": agora.isoformat(timespec="seconds"), "motivo": motivo}, dia=hoje)
+        armado = estado.get("armado") if isinstance(estado.get("armado"), dict) else None
+        if not config.get("ligado"):
+            if "armado" in estado:
+                estado.pop("armado", None)
                 ag.gravar_estado(estado)
-            elif situacao == "rodar":
-                self._devida = hoje
-                iniciou = self._tentar(agora, estado, hoje)
+            self._devida = None
+        elif not armado or armado.get("horario") != config.get("horario"):
+            estado["armado"] = {
+                "horario": config.get("horario", "08:00"),
+                "desde": agora.isoformat(timespec="seconds"),
+            }
+            ag.gravar_estado(estado)
+            self._devida = None
+        limpeza = efetivos["limpeza_automatica"]
+        if limpeza["ligada"] and ag.limpeza_devida(estado, agora) and not self.ocupado():
+            estado["limpeza"] = {"em": agora.isoformat(timespec="seconds"),
+                                 "removidas": 0, "nao_removidas": 0}
+            ag.gravar_estado(estado)
+            resultado = banco.limpar(automatica_dias=limpeza["dias"])
+            estado["limpeza"]["removidas"] = resultado["arquivadas"]
+            estado["limpeza"]["nao_removidas"] = len(resultado["nao_arquivadas"])
+            ag.gravar_estado(estado)
+        slot = ag.horario_devido(config, agora).strftime("%Y-%m-%dT%H:%M")
+        iniciou = False
+        if self._devida is not None and self._devida != slot:
+            self._devida = None
+        situacao, motivo = ag.decidir_agendada(config, agora, estado, _vagas().ler_historico())
+        if situacao == "pulada":
+            self._devida = None
+            ag.registrar_evento(estado, {"tipo": "agendada", "situacao": situacao,
+                                         "em": agora.isoformat(timespec="seconds"), "motivo": motivo}, slot=slot)
+            ag.gravar_estado(estado)
+        elif situacao == "rodar":
+            self._devida = slot
+            iniciou = self._tentar(agora, estado, slot)
+        elif self._devida == slot:
+            self._devida = None
         self._retomadas(agora, config, estado, livre=self._devida is None and not iniciou)
+        if config["completar"]:
+            v = _vagas()
+            if not self.ocupado() and ag.leitura_liberada(v.ler_historico(), agora):
+                leituras = estado.get("leituras")
+                if not isinstance(leituras, dict):
+                    leituras = {}
+                proxima = leituras.get("proxima")
+                if not isinstance(proxima, dict):
+                    proxima = {}
+                lidas = leituras.get("lidas")
+                if not isinstance(lidas, dict):
+                    lidas = {}
+                dia = agora.date().isoformat()
+                if leituras.get("dia") != dia:
+                    lidas = {}
+                leituras["dia"] = dia
+                leituras["lidas"] = lidas
+                leituras.setdefault("ultima", None)
+
+                historico = v.ler_historico()
+                ultima_busca = None
+                for item in historico:
+                    if not isinstance(item, dict) or not item.get("fim"):
+                        continue
+                    try:
+                        fim = datetime.fromisoformat(str(item["fim"]))
+                    except (TypeError, ValueError):
+                        continue
+                    if (fim.tzinfo is None) != (agora.tzinfo is None):
+                        fim = fim.replace(tzinfo=agora.tzinfo)
+                    if ultima_busca is None or fim > ultima_busca:
+                        ultima_busca = fim
+
+                leituras["proxima"] = proxima
+                estado["leituras"] = leituras
+                ag.gravar_estado(estado)
+
+                for nome in efetivos.get("fontes", []):
+                    fonte = v.FONTES.get(nome)
+                    if (fonte is None or not hasattr(fonte, "descrever")
+                            or getattr(fonte, "COM_LOGIN", False)
+                            or v.fontes_em_espera([nome], pagina=False)):
+                        continue
+                    fila = banco.fila_leitura(fonte.PLATAFORMA, agora)
+                    if not fila:
+                        continue
+                    pausa_portal = fonte.pausa()["faixa"][0] if hasattr(fonte, "pausa") else 0
+
+                    prevista = None
+                    if isinstance(proxima.get(nome), str):
+                        try:
+                            prevista = datetime.fromisoformat(proxima[nome])
+                        except ValueError:
+                            pass
+                    if prevista is not None and (prevista.tzinfo is None) != (agora.tzinfo is None):
+                        prevista = prevista.replace(tzinfo=agora.tzinfo)
+                    if prevista is None or (ultima_busca is not None and prevista < ultima_busca):
+                        proxima[nome] = ag.proxima_leitura(agora, pausa_portal).isoformat(timespec="seconds")
+                        ag.gravar_estado(estado)
+                        continue
+                    if prevista > agora:
+                        continue
+
+                    proxima[nome] = ag.proxima_leitura(agora, pausa_portal).isoformat(timespec="seconds")
+                    ag.gravar_estado(estado)
+                    resultado = v.ler_automatica(nome, fila[0], agora)
+                    if resultado == "lida":
+                        lidas[nome] = int(lidas.get(nome) or 0) + 1
+                        leituras["ultima"] = agora.isoformat(timespec="seconds")
+                        estado["analise_pedida"] = agora.isoformat(timespec="seconds")
+                        ag.gravar_estado(estado)
+                        analise.FILA.pedir()
+                    elif resultado == "bloqueio" and not v.fontes_em_espera([nome], pagina=False):
+                        proxima[nome] = (agora + timedelta(hours=6)).isoformat(timespec="seconds")
+                        ag.gravar_estado(estado)
+
+            vagas_pendentes = banco.listar_vagas()
+            if any(not banco.arquivada(vaga) and not vaga.get("etapa")
+                   and vaga.get("triagem") == "pendente" and analise.precisa(vaga)
+                   for vaga in vagas_pendentes):
+                ultima_pedida = None
+                if isinstance(estado.get("analise_pedida"), str):
+                    try:
+                        ultima_pedida = datetime.fromisoformat(estado["analise_pedida"])
+                    except ValueError:
+                        pass
+                if ultima_pedida is not None and (ultima_pedida.tzinfo is None) != (agora.tzinfo is None):
+                    ultima_pedida = ultima_pedida.replace(tzinfo=agora.tzinfo)
+                if ultima_pedida is None or agora - ultima_pedida >= timedelta(minutes=30):
+                    estado["analise_pedida"] = agora.isoformat(timespec="seconds")
+                    ag.gravar_estado(estado)
+                    analise.FILA.pedir()
 
     def _retomadas(self, agora: datetime, config: dict, estado: dict, livre: bool) -> None:
         ag = _agendamento()
@@ -123,18 +273,25 @@ class Agendador:
         if eventos:
             ag.gravar_estado(estado)
 
-    def _tentar(self, agora: datetime, estado: dict, hoje: str) -> bool:
+    def _tentar(self, agora: datetime, estado: dict, slot: str) -> bool:
         if self.ocupado():
             return False  # tenta de novo na próxima olhada, mesmo depois da tolerância
         ag = _agendamento()
         evento = {"tipo": "agendada", "em": agora.isoformat(timespec="seconds")}
+        horario_slot = datetime.fromisoformat(slot)
+        if horario_slot.tzinfo is not None and agora.tzinfo is None:
+            horario_slot = horario_slot.replace(tzinfo=None)
+        elif agora.tzinfo is not None and horario_slot.tzinfo is None:
+            horario_slot = horario_slot.replace(tzinfo=agora.tzinfo)
         try:
             buscador.BUSCA.iniciar(origem="agendada")
             evento["situacao"] = "rodou"
+            if agora > horario_slot + ag.TOLERANCIA:
+                evento["atrasada"] = True
         except (buscador.BuscaRecusada, ValueError) as e:
             evento.update(situacao="falha", motivo=str(e))
         self._devida = None
-        ag.registrar_evento(estado, evento, dia=hoje)
+        ag.registrar_evento(estado, evento, slot=slot)
         ag.gravar_estado(estado)
         return True
 
