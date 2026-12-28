@@ -22,6 +22,10 @@ executa. Decisões em [research.md](research.md), dados em [data-model.md](data-
 **Constraints**: nada roda com o dashboard fechado; nunca busca, leitura e limpeza ao mesmo tempo
 **Scale/Scope**: centenas de vagas; cerca de 20 leituras por hora por portal no máximo
 
+**Menor mudança (28/12)**: não há `leituras.py`; o estado fica no `.cache/agendamento.json` e o anúncio fora do ar usa
+`FonteErro.codigo`. Onde este plano e as pesquisas citam `leituras.py`, `leituras.json` ou `AnuncioForaDoAr`, vale isto e
+o [tasks.md](tasks.md).
+
 ## Constitution Check
 
 | Princípio | Situação |
