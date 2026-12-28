@@ -42,7 +42,7 @@ vai no `.cache/agendamento.json`, por `agendamento.ler_estado/gravar_estado`) e 
 
 **Teste independente**: estado armado ontem, relógio hoje 09:00.
 
-- [ ] T009 [D minor] [US3] `slot` no lugar de `dia` e busca atrasada em `agendamento.py` e `dash/agendador.py`
+- [X] T009 [D minor] [US3] `slot` no lugar de `dia` e busca atrasada em `agendamento.py` e `dash/agendador.py`
 
 ## Fase 5: Fechamento
 

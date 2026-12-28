@@ -8,7 +8,7 @@ from pathlib import Path
 
 TOLERANCIA = timedelta(minutes=15)
 JANELA_MANUAL = timedelta(hours=4)
-ORIGENS_MANUAIS = ("pagina", "terminal", "chat")
+ORIGENS_MANUAIS = ("pagina", "terminal", "chat", "agendada")
 MAX_EVENTOS = 30
 CACHE = Path(__file__).resolve().parent / ".cache"
 ARQ_ESTADO = CACHE / "agendamento.json"
@@ -54,8 +54,14 @@ def horario_de_hoje(ag: dict, agora: datetime) -> datetime:
     return agora.replace(hour=hora, minute=minuto, second=0, microsecond=0)
 
 
+def horario_devido(ag: dict, agora: datetime) -> datetime:
+    """Retorna o último horário configurado que já passou, hoje ou ontem."""
+    horario = horario_de_hoje(ag, agora)
+    return horario if agora >= horario else horario - timedelta(days=1)
+
+
 def manual_recente(historico: list[dict], h: datetime) -> dict | None:
-    """A busca de origem manual cujo inicio está entre h - JANELA_MANUAL e h (inclusive) e cuja situação é concluida ou rodando; a mais nova delas."""
+    """A busca elegível iniciada desde h - JANELA_MANUAL, concluída ou ainda rodando."""
     if not isinstance(historico, list):
         return None
     limite_inferior = h - JANELA_MANUAL
@@ -81,7 +87,7 @@ def manual_recente(historico: list[dict], h: datetime) -> dict | None:
             dt = dt.replace(tzinfo=None)
         elif h.tzinfo is not None and dt.tzinfo is None:
             dt = dt.replace(tzinfo=h.tzinfo)
-        if limite_inferior <= dt <= h:
+        if dt >= limite_inferior:
             candidatos.append((dt, item))
     if not candidatos:
         return None
@@ -89,52 +95,71 @@ def manual_recente(historico: list[dict], h: datetime) -> dict | None:
 
 
 def decidir_agendada(ag: dict, agora: datetime, estado: dict, historico: list[dict]) -> tuple[str | None, str | None]:
-    """Decide se a busca agendada deve rodar, foi pulada ou perdida.
-
-    Retorna:
-    - (None, None) se ag["ligado"] é falso, se o dia já foi registrado em estado["dia"] ou se agora < h;
-    - ("perdida", "o dashboard não estava ligado às HH:MM") se agora > h + TOLERANCIA;
-    - ("pulada", "busca manual às HH:MM") se houve busca manual recente;
-    - ("rodar", None) caso contrário.
-    """
+    """Decide se o slot devido roda, é pulado ou já foi tratado."""
     if not ag or not ag.get("ligado"):
         return None, None
-    dia_hoje = agora.date().isoformat()
-    if estado and estado.get("dia") == dia_hoje:
+    slot = horario_devido(ag, agora)
+    slot_iso = slot.strftime("%Y-%m-%dT%H:%M")
+    if estado and estado.get("slot") == slot_iso:
         return None, None
-    h = horario_de_hoje(ag, agora)
-    if agora < h:
-        return None, None
-    if agora > h + TOLERANCIA:
-        return "perdida", f"o dashboard não estava ligado às {h.strftime('%H:%M')}"
-    manual = manual_recente(historico, h)
+    armado = estado.get("armado") if isinstance(estado, dict) else None
+    desde_raw = armado.get("desde") if isinstance(armado, dict) else None
+    if desde_raw:
+        try:
+            desde = datetime.fromisoformat(str(desde_raw))
+        except (TypeError, ValueError):
+            desde = None
+        if desde is not None:
+            if desde.tzinfo is not None and slot.tzinfo is None:
+                desde = desde.replace(tzinfo=None)
+            elif slot.tzinfo is not None and desde.tzinfo is None:
+                desde = desde.replace(tzinfo=slot.tzinfo)
+            if slot <= desde:
+                return None, None
+    manual = manual_recente(historico, slot)
     if manual:
         inicio_raw = manual.get("inicio", "")
         try:
-            dt = datetime.fromisoformat(str(inicio_raw))
+            dt = inicio_raw if isinstance(inicio_raw, datetime) else datetime.fromisoformat(str(inicio_raw))
             hh_mm = dt.strftime("%H:%M")
         except (ValueError, TypeError):
             hh_mm = str(inicio_raw)[11:16] if len(str(inicio_raw)) >= 16 else str(inicio_raw)
-        return "pulada", f"busca manual às {hh_mm}"
+        origem = manual.get("origem")
+        motivo = f"busca agendada às {hh_mm}" if origem == "agendada" else f"busca manual às {hh_mm}"
+        return "pulada", motivo
     return "rodar", None
 
 
 def proxima_agendada(ag: dict, agora: datetime, estado: dict) -> str | None:
-    """ISO YYYY-MM-DDTHH:MM da próxima busca: hoje no horário se ainda não passou de h + TOLERANCIA e o dia não consta em estado["dia"]; senão amanhã; None se desligado."""
+    """Devolve o slot devido ou futuro mais próximo, ou None se desligado."""
     if not ag or not ag.get("ligado"):
         return None
     h = horario_de_hoje(ag, agora)
-    dia_hoje = agora.date().isoformat()
-    dia_registrado = estado.get("dia") if isinstance(estado, dict) else None
-    if agora <= h + TOLERANCIA and dia_registrado != dia_hoje:
-        return h.strftime("%Y-%m-%dT%H:%M")
+    slot_hoje = h.strftime("%Y-%m-%dT%H:%M")
+    slot_registrado = estado.get("slot") if isinstance(estado, dict) else None
+    if agora < h:
+        return slot_hoje
+    armado = estado.get("armado") if isinstance(estado, dict) else None
+    desde_raw = armado.get("desde") if isinstance(armado, dict) else None
+    if slot_registrado != slot_hoje and desde_raw:
+        try:
+            desde = datetime.fromisoformat(str(desde_raw))
+        except (TypeError, ValueError):
+            desde = None
+        if desde is not None:
+            if desde.tzinfo is not None and h.tzinfo is None:
+                desde = desde.replace(tzinfo=None)
+            elif h.tzinfo is not None and desde.tzinfo is None:
+                desde = desde.replace(tzinfo=h.tzinfo)
+            if h > desde:
+                return slot_hoje
     amanha = h + timedelta(days=1)
     return amanha.strftime("%Y-%m-%dT%H:%M")
 
 
 def ler_estado() -> dict:
     """Lê o estado do agendamento em arquivo. Se ausente ou quebrado, devolve o padrão."""
-    padrao = {"dia": None, "historico": []}
+    padrao = {"slot": None, "historico": []}
     try:
         dados = json.loads(ARQ_ESTADO.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -142,8 +167,9 @@ def ler_estado() -> dict:
     if not isinstance(dados, dict):
         return padrao.copy()
     res = dict(dados)
-    if "dia" not in res or not (res["dia"] is None or isinstance(res["dia"], str)):
-        res["dia"] = None
+    res.pop("dia", None)
+    if "slot" not in res or not (res["slot"] is None or isinstance(res["slot"], str)):
+        res["slot"] = None
     if "historico" not in res or not isinstance(res["historico"], list):
         res["historico"] = []
     else:
@@ -176,14 +202,14 @@ def limpeza_devida(estado: dict, agora: datetime) -> bool:
     return agora - ultima >= timedelta(days=7)
 
 
-def registrar_evento(estado: dict, evento: dict, dia: str | None = None) -> dict:
-    """Põe o evento no começo de estado["historico"] (até MAX_EVENTOS), e se dia vier grava estado["dia"] = dia. Devolve o estado."""
+def registrar_evento(estado: dict, evento: dict, slot: str | None = None) -> dict:
+    """Põe o evento no começo do histórico e, se informado, grava o slot tratado."""
     if "historico" not in estado or not isinstance(estado["historico"], list):
         estado["historico"] = []
     novo_hist = [evento] + [e for e in estado["historico"] if isinstance(e, dict)]
     estado["historico"] = novo_hist[:MAX_EVENTOS]
-    if dia is not None:
-        estado["dia"] = dia
+    if slot is not None:
+        estado["slot"] = slot
     return estado
 
 

@@ -44,7 +44,7 @@ class Agendador:
     def __init__(self):
         self._parar = threading.Event()
         self._thread: threading.Thread | None = None
-        self._devida: str | None = None  # data (ISO) da busca que já deve rodar e espera ficar livre
+        self._devida: str | None = None  # slot ISO da busca que já deve rodar e espera ficar livre
 
     def iniciar(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -115,6 +115,19 @@ class Agendador:
         efetivos = fm.efetivos(fm.ler_config())
         config = efetivos["agendamento"]
         estado = ag.ler_estado()
+        armado = estado.get("armado") if isinstance(estado.get("armado"), dict) else None
+        if not config.get("ligado"):
+            if "armado" in estado:
+                estado.pop("armado", None)
+                ag.gravar_estado(estado)
+            self._devida = None
+        elif not armado or armado.get("horario") != config.get("horario"):
+            estado["armado"] = {
+                "horario": config.get("horario", "08:00"),
+                "desde": agora.isoformat(timespec="seconds"),
+            }
+            ag.gravar_estado(estado)
+            self._devida = None
         limpeza = efetivos["limpeza_automatica"]
         if limpeza["ligada"] and ag.limpeza_devida(estado, agora) and not self.ocupado():
             estado["limpeza"] = {"em": agora.isoformat(timespec="seconds"),
@@ -124,19 +137,21 @@ class Agendador:
             estado["limpeza"]["removidas"] = resultado["arquivadas"]
             estado["limpeza"]["nao_removidas"] = len(resultado["nao_arquivadas"])
             ag.gravar_estado(estado)
-        hoje = agora.date().isoformat()
+        slot = ag.horario_devido(config, agora).strftime("%Y-%m-%dT%H:%M")
         iniciou = False
-        if self._devida == hoje:
-            iniciou = self._tentar(agora, estado, hoje)
-        else:
-            situacao, motivo = ag.decidir_agendada(config, agora, estado, _vagas().ler_historico())
-            if situacao in ("perdida", "pulada"):
-                ag.registrar_evento(estado, {"tipo": "agendada", "situacao": situacao,
-                                             "em": agora.isoformat(timespec="seconds"), "motivo": motivo}, dia=hoje)
-                ag.gravar_estado(estado)
-            elif situacao == "rodar":
-                self._devida = hoje
-                iniciou = self._tentar(agora, estado, hoje)
+        if self._devida is not None and self._devida != slot:
+            self._devida = None
+        situacao, motivo = ag.decidir_agendada(config, agora, estado, _vagas().ler_historico())
+        if situacao == "pulada":
+            self._devida = None
+            ag.registrar_evento(estado, {"tipo": "agendada", "situacao": situacao,
+                                         "em": agora.isoformat(timespec="seconds"), "motivo": motivo}, slot=slot)
+            ag.gravar_estado(estado)
+        elif situacao == "rodar":
+            self._devida = slot
+            iniciou = self._tentar(agora, estado, slot)
+        elif self._devida == slot:
+            self._devida = None
         self._retomadas(agora, config, estado, livre=self._devida is None and not iniciou)
         if config["completar"]:
             v = _vagas()
@@ -258,18 +273,25 @@ class Agendador:
         if eventos:
             ag.gravar_estado(estado)
 
-    def _tentar(self, agora: datetime, estado: dict, hoje: str) -> bool:
+    def _tentar(self, agora: datetime, estado: dict, slot: str) -> bool:
         if self.ocupado():
             return False  # tenta de novo na próxima olhada, mesmo depois da tolerância
         ag = _agendamento()
         evento = {"tipo": "agendada", "em": agora.isoformat(timespec="seconds")}
+        horario_slot = datetime.fromisoformat(slot)
+        if horario_slot.tzinfo is not None and agora.tzinfo is None:
+            horario_slot = horario_slot.replace(tzinfo=None)
+        elif agora.tzinfo is not None and horario_slot.tzinfo is None:
+            horario_slot = horario_slot.replace(tzinfo=agora.tzinfo)
         try:
             buscador.BUSCA.iniciar(origem="agendada")
             evento["situacao"] = "rodou"
+            if agora > horario_slot + ag.TOLERANCIA:
+                evento["atrasada"] = True
         except (buscador.BuscaRecusada, ValueError) as e:
             evento.update(situacao="falha", motivo=str(e))
         self._devida = None
-        ag.registrar_evento(estado, evento, dia=hoje)
+        ag.registrar_evento(estado, evento, slot=slot)
         ag.gravar_estado(estado)
         return True
 

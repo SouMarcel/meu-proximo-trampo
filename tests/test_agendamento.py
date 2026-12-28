@@ -224,7 +224,7 @@ class TestDecidirAgendada(unittest.TestCase):
 
     def test_horario_e_tolerancia(self):
         ag = {"ligado": True, "horario": "08:00"}
-        estado = {}
+        estado = {"armado": {"horario": "08:00", "desde": "2026-11-27T08:00:00"}}
         hist = []
         agora_800 = datetime(2026, 11, 28, 8, 0)
         agora_815 = datetime(2026, 11, 28, 8, 15)
@@ -232,26 +232,23 @@ class TestDecidirAgendada(unittest.TestCase):
         agora_759 = datetime(2026, 11, 28, 7, 59)
         self.assertEqual(agendamento.decidir_agendada(ag, agora_800, estado, hist), ("rodar", None))
         self.assertEqual(agendamento.decidir_agendada(ag, agora_815, estado, hist), ("rodar", None))
-        self.assertEqual(
-            agendamento.decidir_agendada(ag, agora_816, estado, hist),
-            ("perdida", "o dashboard não estava ligado às 08:00"),
-        )
-        self.assertEqual(agendamento.decidir_agendada(ag, agora_759, estado, hist), (None, None))
+        self.assertEqual(agendamento.decidir_agendada(ag, agora_816, estado, hist), ("rodar", None))
+        self.assertEqual(agendamento.horario_devido(ag, agora_759), datetime(2026, 11, 27, 8, 0))
 
     def test_desligado(self):
         ag = {"ligado": False, "horario": "08:00"}
         agora = datetime(2026, 11, 28, 8, 0)
         self.assertEqual(agendamento.decidir_agendada(ag, agora, {}, []), (None, None))
 
-    def test_dia_ja_registrado(self):
-        estado = {"dia": "2026-11-28", "historico": []}
+    def test_slot_ja_registrado_e_horario_alterado(self):
+        estado = {"slot": "2026-11-28T08:00", "historico": [],
+                  "armado": {"horario": "08:00", "desde": "2026-11-27T08:00:00"}}
         ag = {"ligado": True, "horario": "08:00"}
         agora = datetime(2026, 11, 28, 8, 0)
         self.assertEqual(agendamento.decidir_agendada(ag, agora, estado, []), (None, None))
-        # Mesmo depois de mudar o horário para mais tarde no mesmo dia
-        ag_tarde = {"ligado": True, "horario": "10:00"}
-        agora_tarde = datetime(2026, 11, 28, 10, 0)
-        self.assertEqual(agendamento.decidir_agendada(ag_tarde, agora_tarde, estado, []), (None, None))
+        ag_tarde = {"ligado": True, "horario": "20:00"}
+        agora_tarde = datetime(2026, 11, 28, 20, 0)
+        self.assertEqual(agendamento.decidir_agendada(ag_tarde, agora_tarde, estado, []), ("rodar", None))
 
     def test_manual_recente(self):
         ag = {"ligado": True, "horario": "08:00"}
@@ -265,8 +262,8 @@ class TestDecidirAgendada(unittest.TestCase):
         self.assertEqual(motivo, "busca manual às 07:30")
 
         # manual às 03:00 -> "rodar" (mais de 4h antes)
-        hist_3h = [{"origem": "pagina", "inicio": "2026-11-28T03:00:00", "situacao": "concluida"}]
-        self.assertEqual(agendamento.decidir_agendada(ag, agora, {}, hist_3h), ("rodar", None))
+        hist_5h = [{"origem": "pagina", "inicio": "2026-11-28T03:00:00", "situacao": "concluida"}]
+        self.assertEqual(agendamento.decidir_agendada(ag, agora, {}, hist_5h), ("rodar", None))
 
         # manual cancelada às 07:30 -> "rodar"
         hist_cancelada = [{"origem": "pagina", "inicio": "2026-11-28T07:30:00", "situacao": "cancelada"}]
@@ -292,37 +289,40 @@ class TestDecidirAgendada(unittest.TestCase):
         agora_9 = datetime(2026, 11, 28, 9, 0)
         self.assertEqual(agendamento.proxima_agendada(ag, agora_9, {}), "2026-11-29T08:00")
 
+        armado = {"armado": {"horario": "08:00", "desde": "2026-11-27T08:00:00"}}
+        self.assertEqual(agendamento.proxima_agendada(ag, agora_9, armado), "2026-11-28T08:00")
+
         # com o dia registrado às 08:05 -> amanhã
         agora_805 = datetime(2026, 11, 28, 8, 5)
-        estado_registrado = {"dia": "2026-11-28"}
+        estado_registrado = {"slot": "2026-11-28T08:00"}
         self.assertEqual(agendamento.proxima_agendada(ag, agora_805, estado_registrado), "2026-11-29T08:00")
 
         # desligado -> None
         self.assertIsNone(agendamento.proxima_agendada({"ligado": False, "horario": "08:00"}, agora_7, {}))
 
     def test_registrar_evento_limite_trinta(self):
-        estado = {"dia": None, "historico": []}
+        estado = {"slot": None, "historico": []}
         for i in range(35):
             estado = agendamento.registrar_evento(estado, {"idx": i})
         self.assertEqual(len(estado["historico"]), 30)
         self.assertEqual(estado["historico"][0]["idx"], 34)
         self.assertEqual(estado["historico"][-1]["idx"], 5)
 
-        estado = agendamento.registrar_evento(estado, {"novo": True}, dia="2026-11-28")
-        self.assertEqual(estado["dia"], "2026-11-28")
+        estado = agendamento.registrar_evento(estado, {"novo": True}, slot="2026-11-28T08:00")
+        self.assertEqual(estado["slot"], "2026-11-28T08:00")
         self.assertEqual(estado["historico"][0]["novo"], True)
 
     def test_estado_em_disco(self):
         # Ausente -> padrão
-        self.assertEqual(agendamento.ler_estado(), {"dia": None, "historico": []})
+        self.assertEqual(agendamento.ler_estado(), {"slot": None, "historico": []})
 
         # Quebrado -> padrão
         self.cache.mkdir(parents=True, exist_ok=True)
         self.arq_estado.write_text("{quebrado", encoding="utf-8")
-        self.assertEqual(agendamento.ler_estado(), {"dia": None, "historico": []})
+        self.assertEqual(agendamento.ler_estado(), {"slot": None, "historico": []})
 
         # Gravar e ler atômico
-        estado = {"dia": "2026-11-28", "historico": [{"tipo": "agendada", "situacao": "rodou"}]}
+        estado = {"slot": "2026-11-28T08:00", "historico": [{"tipo": "agendada", "situacao": "rodou"}]}
         agendamento.gravar_estado(estado)
         self.assertEqual(agendamento.ler_estado(), estado)
 
@@ -358,6 +358,10 @@ class TestAgendador(unittest.TestCase):
             self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
         self.ag = agendador.Agendador()
+        agendamento.gravar_estado({
+            "slot": None, "historico": [],
+            "armado": {"horario": "08:00", "desde": "2026-11-27T08:00:00"},
+        })
         self.livre = mock.patch.object(agendador.Agendador, "ocupado", return_value=False)
         self.livre.start()
         self.addCleanup(self.livre.stop)
@@ -382,10 +386,61 @@ class TestAgendador(unittest.TestCase):
         self.iniciar.assert_called_once_with(origem="agendada")
         self.assertEqual(self.situacoes(), ["rodou"])
 
-    def test_janela_nao_vista_e_perdida(self):
+    def test_slot_perdido_roda_atrasado(self):
         self.ag.tick(datetime(2026, 11, 28, 8, 20))
+        self.iniciar.assert_called_once_with(origem="agendada")
+        evento = agendamento.ler_estado()["historico"][0]
+        self.assertEqual(evento["situacao"], "rodou")
+        self.assertTrue(evento["atrasada"])
+
+    def test_busca_atrasada_nao_impede_slot_das_20(self):
+        caminho = Path(self.tmp.name) / "config.json"
+        cfg = json.loads(caminho.read_text(encoding="utf-8"))
+        cfg["agendamento"]["horario"] = "20:00"
+        caminho.write_text(json.dumps(cfg), encoding="utf-8")
+        agendamento.gravar_estado({
+            "slot": None, "historico": [],
+            "armado": {"horario": "20:00", "desde": "2026-11-25T20:00:00"},
+        })
+        self.ag.tick(datetime(2026, 11, 28, 9, 0))
+        self.assertTrue(agendamento.ler_estado()["historico"][0]["atrasada"])
+        self.ag.tick(datetime(2026, 11, 28, 20, 0))
+        self.assertEqual(self.iniciar.call_count, 2)
+        eventos = agendamento.ler_estado()["historico"]
+        self.assertEqual([e["situacao"] for e in eventos], ["rodou", "rodou"])
+        self.assertNotIn("atrasada", eventos[0])
+
+    def test_busca_atrasada_as_18_pula_slot_das_20(self):
+        caminho = Path(self.tmp.name) / "config.json"
+        cfg = json.loads(caminho.read_text(encoding="utf-8"))
+        cfg["agendamento"]["horario"] = "20:00"
+        caminho.write_text(json.dumps(cfg), encoding="utf-8")
+        agendamento.gravar_estado({
+            "slot": None, "historico": [],
+            "armado": {"horario": "20:00", "desde": "2026-11-25T20:00:00"},
+        })
+        self.ag.tick(datetime(2026, 11, 28, 18, 0))
+        hist = [{"origem": "agendada", "situacao": "rodando", "inicio": "2026-11-28T18:00:00"}]
+        with mock.patch.object(vagas, "ler_historico", return_value=hist):
+            self.ag.tick(datetime(2026, 11, 28, 20, 0))
+        self.iniciar.assert_called_once_with(origem="agendada")
+        self.assertEqual(self.situacoes(), ["pulada", "rodou"])
+
+    def test_busca_manual_depois_do_slot_pula_atrasada(self):
+        hist = [{"origem": "pagina", "situacao": "concluida", "inicio": "2026-11-28T08:30:00"}]
+        with mock.patch.object(vagas, "ler_historico", return_value=hist):
+            self.ag.tick(datetime(2026, 11, 28, 9, 0))
         self.iniciar.assert_not_called()
-        self.assertEqual(self.situacoes(), ["perdida"])
+        self.assertEqual(self.situacoes(), ["pulada"])
+
+    def test_ligar_depois_do_horario_nao_gera_busca_ate_dia_seguinte(self):
+        estado = agendamento.ler_estado()
+        estado.pop("armado")
+        agendamento.gravar_estado(estado)
+        self.ag.tick(datetime(2026, 11, 28, 9, 0))
+        self.iniciar.assert_not_called()
+        self.ag.tick(datetime(2026, 11, 29, 8, 0))
+        self.iniciar.assert_called_once_with(origem="agendada")
 
     def test_manual_recente_pula(self):
         hist = [{"origem": "pagina", "situacao": "concluida", "inicio": "2026-11-28T07:30:00"}]
