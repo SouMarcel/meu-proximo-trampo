@@ -325,7 +325,8 @@ def registrar_outros_portais(vid: str, plataformas: list[str], ids: list[str], d
     for i in map(str, ids):
         if i and i != vid and i not in relacionados:
             relacionados.append(i)
-    faltam = {k: v for k, v in (dados or {}).items() if k in DADOS_PORTAL and v and not doc.get(k)}
+    faltam = {} if arquivada(doc) else {k: v for k, v in (dados or {}).items()
+                                        if k in DADOS_PORTAL and v and not doc.get(k)}
     if (extras == (doc.get("outras_plataformas") or []) and relacionados == (doc.get("ids_relacionados") or [])
             and not faltam):
         return doc
@@ -634,8 +635,8 @@ def completar_descricao(vid: str, descricao: str, tipo_emprego: list[str] | None
     critérios são conferidos de novo (o tipo de emprego pode mandar a vaga para Fora dos critérios)."""
     with escrita() as con:
         doc = _ler(con, vid)
-        if doc is None:
-            return None
+        if doc is None or arquivada(doc):  # removida durante a leitura: nada volta para ela
+            return doc
         if descricao:
             doc["descricao"] = descricao
             aplicar_integridade(doc)
@@ -1027,7 +1028,7 @@ def aplicar_analises(analises: list[dict]) -> tuple[list[str], list[str]]:
         for a in analises:
             vid = str(a.get("id", ""))
             doc = _ler(con, vid)
-            if doc is None:
+            if doc is None or arquivada(doc):
                 problemas.append(f"{vid!r}: vaga não encontrada")
                 continue
             try:
@@ -1111,6 +1112,26 @@ def _ficha_curta(doc: dict) -> dict:
     ficha = {k: v for k, v in doc.items() if k in FICHA_CURTA or k == "id"}
     ficha["arquivada_em"] = agora()
     return ficha
+
+
+# O que fica da vaga que a pessoa mandou para a lixeira: só o que IndiceVistas usa para a busca não trazer de novo
+FICHA_DESCARTE = frozenset((
+    "jk", "ids_relacionados", "url", "url_candidatura", "titulo", "empresa", "plataforma", "outras_plataformas",
+    "origem", "encontrada_em", "criada_em",
+))
+
+
+def descartar(vid: str) -> None:
+    """A lixeira do cartão: a vaga sai de todas as telas (arquivada), sem anotação, etapa, nota ou descrição. Os
+    documentos dela são apagados antes, por quem chama."""
+    backup_diario("lixeira")
+    with escrita() as con:
+        doc = _ler(con, vid)
+        if doc is None:
+            raise KeyError(vid)
+        ficha = {k: v for k, v in doc.items() if k in FICHA_DESCARTE}
+        ficha.update(arquivada_em=agora(), triagem="visitada")
+        _gravar(con, vid, ficha)
 
 
 def destaques(v: dict) -> list[str]:

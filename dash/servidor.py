@@ -891,6 +891,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dados)
 
+    def _apagar_documentos(self, vid: str) -> tuple[list[dict], bool]:
+        """Apaga os currículos, cartas e respostas gerados para a vaga (tudo ou nada). Devolve (apagados, falhou);
+        quando falhou, a resposta de erro já foi enviada."""
+        sys.path.insert(0, str(banco.DASH.parent))
+        import curriculo_ia
+        import reprovacao
+        vaga = banco.obter(vid)
+        if vaga is None:
+            raise KeyError(vid)
+        docs = curriculo_ia.documentos_da_vaga(vaga)
+        apagados = []
+        if docs:
+            try:
+                apagados = curriculo_ia.apagar_lote([d["nome"] for d in docs])
+            except curriculo_ia.GeracaoErro as e:
+                self._erro(409 if "aberto em outro programa" in str(e) else 400, str(e))
+                return [], True
+        for d in apagados:
+            if d.get("tipo") == "curriculo":
+                reprovacao.esquecer_curriculo(vid, d["nome"])
+        return apagados, False
+
+    def _lixeira(self, vid: str):
+        """A lixeira do cartão: apaga os documentos e a análise de reprovação e deixa só o que impede a vaga de voltar."""
+        self._corpo()
+        if not banco.ID_VALIDO.match(vid):
+            return self._erro(404, "rota não encontrada")
+        apagados, falhou = self._apagar_documentos(vid)
+        if falhou:
+            return
+        import reprovacao
+        reprovacao.apagar(vid)
+        banco.descartar(vid)
+        return self._json(200, {"ok": True, "documentos_apagados": [d["nome"] for d in apagados]})
+
     def _forcar(self, vid: str):
         """Forçar verificar (spec 021): a nota desta vaga, na frente das automáticas. Só deste computador, como o
         "Tentar a nota de novo" (gasta a IA da pessoa)."""
@@ -1160,6 +1195,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._limpeza(metodo, caminho)
             if caminho == "/api/agendamento" or caminho.startswith("/api/agendamento/"):
                 return self._agendamento(metodo, caminho)
+            if metodo == "POST" and caminho.startswith("/api/vagas/") and caminho.endswith("/lixeira"):
+                return self._lixeira(unquote(caminho[len("/api/vagas/"):-len("/lixeira")]))
             if metodo == "POST" and caminho.startswith("/api/vagas/") and caminho.endswith("/analisar"):
                 return self._forcar(unquote(caminho[len("/api/vagas/"):-len("/analisar")]))
             if caminho.startswith("/api/vagas/") and "/salario" in caminho:
@@ -1170,24 +1207,9 @@ class Handler(BaseHTTPRequestHandler):
             if metodo == "PATCH":
                 return self._json(200, {"vaga": banco.com_kit(banco.atualizar_usuario(vid, self._corpo()))})
             if metodo == "DELETE":
-                sys.path.insert(0, str(banco.DASH.parent))
-                import curriculo_ia
-                import reprovacao
-                vaga = banco.obter(vid)
-                if vaga is None:
-                    raise KeyError(vid)
-                docs = curriculo_ia.documentos_da_vaga(vaga)
-                apagados = []
-                if docs:
-                    try:
-                        apagados = curriculo_ia.apagar_lote([d["nome"] for d in docs])
-                    except curriculo_ia.GeracaoErro as e:
-                        if "aberto em outro programa" in str(e):
-                            return self._erro(409, str(e))
-                        return self._erro(400, str(e))
-                for d in apagados:
-                    if d.get("tipo") == "curriculo":
-                        reprovacao.esquecer_curriculo(vid, d["nome"])
+                apagados, falhou = self._apagar_documentos(vid)
+                if falhou:
+                    return
                 banco.remover(vid)
                 if banco.obter(vid) is not None:
                     with banco.escrita() as con:

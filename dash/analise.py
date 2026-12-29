@@ -582,7 +582,7 @@ class Fila:
         quando ela já tem nota, foi removida, ficou aguardando ou falhou (com o motivo em falhas)."""
         try:
             v = banco.obter(vid)
-            if v is None or (_tem_nota(v) and not v.get("nota_sem_descricao")):
+            if v is None or banco.arquivada(v) or (_tem_nota(v) and not v.get("nota_sem_descricao")):
                 return None  # removida ou já com nota (a análise automática chegou antes)
             sem_descricao = False
             if v.get("descricao_pendente") or not v.get("descricao"):

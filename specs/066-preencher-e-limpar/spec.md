@@ -218,3 +218,8 @@ dia continua marcada.
 Decisão da pessoa: o Forçar verificar ignora qualquer prazo e pede a descrição no instante do clique (portal em
 espera, pausa, busca ou fila). Um pedido por clique, sem repetição; a recusa não reinicia a espera que já valia
 (escolha do assistente, a confirmar) e aparece na vaga. Substitui, para o clique, o "aguardando" das specs 056/057.
+
+## Ajuste de 28/12: lixeira em todos os cartões
+
+Pedido da pessoa: botão de lixeira no canto inferior direito de todo cartão de vaga. A vaga sai de qualquer lugar e
+fica só o necessário para não voltar numa busca. Com confirmação, porque não dá para desfazer.
