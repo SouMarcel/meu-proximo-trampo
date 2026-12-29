@@ -101,7 +101,9 @@ def _ler(con, vid: str) -> dict | None:
 
 def _gravar(con, vid: str, doc: dict) -> None:
     corpo = {k: v for k, v in doc.items() if k != "id"}
-    con.execute("INSERT OR REPLACE INTO vagas (id, dados) VALUES (?, ?)", (vid, json.dumps(corpo, ensure_ascii=False)))
+    # atualiza no lugar: com INSERT OR REPLACE a vaga ia para o fim da lista e mudava de posição na página
+    con.execute("INSERT INTO vagas (id, dados) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET dados = excluded.dados",
+                (vid, json.dumps(corpo, ensure_ascii=False)))
 
 
 # ---------------------------------------------------------------- leitura
