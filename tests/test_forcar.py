@@ -113,6 +113,11 @@ class TestBanco(Base):
         self.assertNotIn("nota_sem_descricao",
                          banco.validar_analise({"analise_status": "sem_dados", "nota_sem_descricao": True}))
 
+    def test_gravar_nao_muda_a_posicao_da_vaga(self):
+        gravar(vaga("a", descricao=""), vaga("b"), vaga("c"))
+        banco.completar_descricao("a", "Texto completo.")
+        self.assertEqual([v["id"] for v in banco.listar_vagas()], ["a", "b", "c"])
+
     def test_descricao_que_chega_refaz_a_nota(self):  # FR-007
         gravar(vaga("a", descricao="", descricao_pendente=True, aderencia=55, analise_status="feita",
                     nota_sem_descricao=True),
