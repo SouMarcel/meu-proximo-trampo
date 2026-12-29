@@ -94,11 +94,14 @@ class Base(unittest.TestCase):
     def forcar(self, fila, *ids):
         for vid in ids:
             self.assertTrue(fila.forcar(vid))
-        for leitor in list(fila._no_clique.values()):
-            leitor.join(20)
-        t = fila._thread
-        if t is not None:
-            t.join(20)
+        for _ in range(20):  # cada clique que espera começa numa leitura ou rodada nova
+            for leitor in list(fila._no_clique.values()):
+                leitor.join(20)
+            t = fila._thread
+            if t is not None:
+                t.join(20)
+            if not fila.verificando():
+                break
         self.assertEqual(fila.verificando(), [])
 
 
@@ -288,6 +291,67 @@ class TestNoClique(Base):
             self.forcar(self.fila, "a")
         self.assertEqual((self.fonte.lidas, self.fonte._estado["bloqueado"]), (["a"], True))
 
+    def segurar(self, falha=None):
+        """A leitura de "a" fica parada até o Event; com `falha`, ela é recusada depois de solta."""
+        solta, ler = threading.Event(), self.fonte.descrever
+        self.addCleanup(solta.set)
+
+        def descrever(v):
+            if v["id"] == "a":
+                solta.wait(20)
+                if falha:
+                    self.fonte.lidas.append("a")
+                    raise falha
+            return ler(v)
+        self.fonte.descrever = descrever
+        return solta
+
+    def terminar(self, solta):
+        solta.set()
+        self.forcar(self.fila)
+
+    def test_segundo_clique_so_comeca_quando_o_primeiro_termina(self):
+        gravar(vaga("b", descricao="", descricao_pendente=True), vaga("c"))
+        notas_antes, padrao = [], ia.responder.side_effect
+
+        def responder(pedido, **kw):
+            notas_antes.append((list(self.fonte.lidas), banco.obter("a").get("aderencia")))
+            return padrao(pedido, **kw)
+        ia.responder.side_effect = responder
+        solta = self.segurar()
+        for vid in ("a", "b", "c", "b"):
+            self.assertTrue(self.fila.forcar(vid))
+        self.assertEqual((self.fila.verificando(), self.fila.agora(), self.pedidos_ia), (["a", "b", "c"], "a", []))
+        self.assertIn("quando a verificação anterior terminar", self.fila.etapas()["b"])
+        self.assertIn("quando a verificação anterior terminar", self.fila.etapas()["c"])  # com descrição também
+        self.terminar(solta)
+        self.assertEqual(notas_antes, [(["a"], None), (["a", "b"], 70), (["a", "b"], 70)])
+        self.assertEqual([banco.obter(v)["aderencia"] for v in "abc"], [70, 70, 70])
+
+    def test_recusa_no_primeiro_libera_o_seguinte(self):
+        gravar(vaga("b"))
+        solta = self.segurar(RuntimeError("falhou"))
+        self.fila.forcar("a")
+        self.fila.forcar("b")
+        self.terminar(solta)
+        self.assertEqual((list(self.fila.falhas_atuais()), banco.obter("b")["aderencia"]), (["a"], 70))
+
+    def test_primeiro_removido_e_falha_da_ia_liberam_o_seguinte(self):
+        gravar(vaga("b"), vaga("c"))
+        padrao = ia.responder.side_effect
+
+        def responder(pedido, **kw):
+            if "### id: b" in pedido:
+                raise ia.IAErro("a IA demorou demais")
+            return padrao(pedido, **kw)
+        ia.responder.side_effect = responder
+        solta = self.segurar()
+        for vid in ("a", "b", "c"):
+            self.fila.forcar(vid)
+        banco.descartar("a")
+        self.terminar(solta)
+        self.assertEqual((list(self.fila.falhas_atuais()), banco.obter("c")["aderencia"]), (["b"], 70))
+
     def test_so_a_thread_do_clique_ignora_a_espera_e_a_recusa_nao_a_reinicia(self):
         arq, duracao = self.tmp / "espera.json", timedelta(hours=6)
         desde = _comum.gravar_espera(arq, "excesso de pedidos", datetime.now() - timedelta(hours=1))
@@ -322,10 +386,9 @@ class TestFilaSequencial(Base):
         self.addCleanup(p.stop)
 
     def rodar(self, *ids):
-        """Põe as vagas na fila (sem acordar a thread) e roda a fila aqui mesmo, até o fim."""
-        with mock.patch.object(analise, "ligada", return_value=True), mock.patch.object(self.fila, "_acordar"):
-            for vid in ids:
-                self.assertTrue(self.fila.forcar(vid))
+        """Põe as vagas direto na fila da IA (como as que voltam de aguardando; o clique entra uma por vez) e roda a fila
+        aqui mesmo, até o fim."""
+        self.fila._forcadas.extend(dict.fromkeys(ids))
         self.assertEqual(self.fila.verificando(), list(dict.fromkeys(ids)))
         self.fila._pedido = True
         self.fila._rodar()
@@ -563,6 +626,8 @@ class TestServidor(Base):
         self.addCleanup(self.srv.shutdown)
         self.addCleanup(analise.FILA._forcadas.clear)
         self.addCleanup(analise.FILA.falhas.clear)
+        self.addCleanup(analise.FILA._cliques.clear)
+        self.addCleanup(setattr, analise.FILA, "_vez", None)
 
     def pedir(self, metodo, caminho, corpo=None):
         con = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)

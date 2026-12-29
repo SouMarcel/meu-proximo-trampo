@@ -222,10 +222,10 @@ formulário ficam.
 
 **`POST /api/vagas/{id}/analisar`** **[local]** — "Forçar verificar" (Vagas Nacionais e Vagas Internacionais, vaga sem nota ou com
 `nota_sem_descricao`, triagem pendente ou fora). Corpo `{}`. Resposta 202 `{verificando: string[], verificando_agora: string|null}`
-(a atual primeiro, depois a fila, na ordem dos cliques; spec 056). Erros: 404; 409 "a vaga já tem nota"; 409 `{erro: "Para dar nota, ligue uma IA", sem_ia: true}`.
-O andamento chega por `/api/versao` (`verificando`, `verificando_agora`, `aguardando`, `falhas` e `etapas`: {id: frase do passo atual, para o cartão}). As vagas forçadas vão em grupos
-de até 3 para a IA, com `FORCAR_PAUSA` (.env, 0 a 60 s, padrão 5) entre dois pedidos e uma nova tentativa quando a IA
-falha. A descrição que falta é pedida ao portal na hora do clique (spec 066; constituição VI), sem esperar fila,
+(a atual primeiro, depois a fila, na ordem dos cliques; spec 056). Um clique é atendido por vez: o seguinte começa quando o anterior termina, com nota, falha ou `aguardando`. Erros: 404; 409 "a vaga já tem nota"; 409 `{erro: "Para dar nota, ligue uma IA", sem_ia: true}`.
+O andamento chega por `/api/versao` (`verificando`, `verificando_agora`, `aguardando`, `falhas` e `etapas`: {id: frase do passo atual, para o cartão}). Cada clique vai à IA no próprio pedido; as que voltam de `aguardando` vão em grupos
+de até 3, com `FORCAR_PAUSA` (.env, 0 a 60 s, padrão 5) entre dois pedidos e uma nova tentativa quando a IA
+falha. A descrição que falta é pedida ao portal na hora do clique (spec 066; constituição VI) ou, com outro clique em andamento, quando ele terminar; sem esperar
 pausa, busca ou a espera do portal: um pedido por clique, e a recusa vai para `falhas` sem reiniciar a espera. A nota
 só sai com a descrição (spec 057); portal que não
 entrega o texto (JobGether) dá a nota provisória pelos dados do portal (`nota_dados_portal`) ou, sem eles, uma falha

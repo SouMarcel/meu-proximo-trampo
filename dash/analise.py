@@ -346,8 +346,9 @@ def analisar_lote(lote: list[dict], sem_descricao=frozenset()) -> tuple[list[str
 
 
 class Fila:
-    """Uma análise por vez. A descrição que falta numa vaga forçada é pedida no clique, fora da fila e sem esperar
-    (spec 066). As vagas que a pessoa forçou (forcar) formam depois uma fila, na ordem em que ficam prontas, e são
+    """Uma análise por vez. Os cliques em Forçar verificar são atendidos um de cada vez: o seguinte só começa quando
+    o anterior termina, com nota, falha ou aguardando. A descrição que falta na vaga da vez é pedida na hora, fora da
+    fila da IA e sem esperar (spec 066). As prontas e as que voltam de aguardando formam a fila da IA, na ordem, e são
     verificadas antes das automáticas (spec 056), com o
     pedido à IA com até TAMANHO_GRUPO vagas prontas (spec 062), com a pausa FORCAR_PAUSA entre dois pedidos. A
     análise automática vai lote a lote, com ANALISE_PAUSA, e espera no limite de uso (spec 062). A nota só sai com a descrição (spec 057):
@@ -361,7 +362,9 @@ class Fila:
         self._evento = threading.Event()  # acorda a thread que espera pelas vagas aguardando
         self._pedido = False
         self._thread: threading.Thread | None = None
-        self._forcadas: list[str] = []  # a fila, na ordem dos cliques
+        self._forcadas: list[str] = []  # a fila da IA, na ordem
+        self._vez: str | None = None  # o clique em andamento
+        self._cliques: list[str] = []  # os cliques que esperam o anterior terminar, na ordem
         self._lendo: str | None = None  # a forçada que está sendo preparada agora (a descrição lida, se faltar)
         self._grupo: list[str] = []  # as forçadas prontas, que vão juntas no próximo pedido à IA (spec 062)
         self._aguardando: dict[str, dict] = {}  # id -> {motivo: busca|espera, plataforma, portal?, ate?}
@@ -387,12 +390,14 @@ class Fila:
     def verificando(self) -> list[str]:
         """As vagas forçadas que ainda não voltaram da IA: o grupo e a que está sendo lida, depois a fila, na ordem."""
         with self._trava:
-            return self._na_vez() + list(self._forcadas)
+            vez = [self._vez] if self._vez else []
+            return list(dict.fromkeys(self._na_vez() + self._forcadas + vez + self._cliques))
 
     def etapas(self) -> dict[str, str]:
         """O que acontece agora com cada vaga forçada, em uma frase para o cartão."""
         with self._trava:
-            saida = {vid: "Descrição pronta; na fila da análise" for vid in self._forcadas}
+            saida = {vid: "Na fila; começa quando a verificação anterior terminar" for vid in self._cliques}
+            saida.update({vid: "Descrição pronta; na fila da análise" for vid in self._forcadas})
             if self._lendo:
                 saida[self._lendo] = "Preparando para a análise…"
             saida.update({vid: self._etapa_ia or "Preparando para a análise…" for vid in self._grupo})
@@ -403,7 +408,7 @@ class Fila:
     def agora(self) -> str | None:
         """A vaga forçada em verificação agora: a que está sendo lida ou, no pedido à IA, a primeira do grupo."""
         with self._trava:
-            return next(iter(self._no_clique), None) or self._lendo or (self._grupo[0] if self._grupo else None)
+            return (next(iter(self._no_clique), None) or self._lendo or (self._grupo[0] if self._grupo else None))
 
     def aguardando(self) -> dict[str, dict]:
         """As vagas forçadas que esperam a busca terminar ou o portal sair da espera: {id: {motivo, portal?, ate?}}."""
@@ -426,32 +431,54 @@ class Fila:
         return True
 
     def forcar(self, vid: str) -> bool:
-        """A pessoa pediu a nota desta vaga (botão Forçar verificar). Faltando a descrição, ela é pedida ao portal na
-        hora, ignorando espera, pausa, busca e fila (constituição VI); com o texto, a vaga entra no fim da fila da IA,
-        que passa na frente das automáticas. Não duplica. Devolve False se não há IA ligada (nada muda)."""
+        """A pessoa pediu a nota desta vaga (botão Forçar verificar). Sem outro clique em andamento, começa na hora:
+        faltando a descrição, ela é pedida ao portal, ignorando espera, pausa, busca e a análise automática
+        (constituição VI); com o texto, a vaga vai à fila da IA, que passa na frente das automáticas. Com outro clique
+        em andamento, espera ele terminar. Não duplica. Devolve False se não há IA ligada (nada muda)."""
         if not ligada():
             return False
         with self._trava:
             self.falhas.pop(vid, None)
             self._aguardando.pop(vid, None)
-            if vid in self._na_vez() or vid in self._forcadas:
+            if vid == self._vez or vid in self._cliques or vid in self._na_vez() or vid in self._forcadas:
                 return True
-        v = banco.obter(vid)
-        if (v and (v.get("descricao_pendente") or not v.get("descricao"))
-                and _vagas().le_descricao(v.get("plataforma"))):
-            leitor = threading.Thread(target=self._ler_no_clique, args=(vid, v.get("plataforma")), daemon=True,
-                                      name="forcar-descricao")
-            with self._trava:
-                if vid not in self._no_clique:
+            if self._vez:
+                self._cliques.append(vid)
+                return True
+            self._vez = vid
+        self._iniciar(vid)
+        return True
+
+    def _iniciar(self, vid: str, acordar: bool = True) -> None:
+        """Começa o clique da vez. `acordar=False` quando quem chama é a própria thread da fila."""
+        try:
+            v = banco.obter(vid)
+            if (v and (v.get("descricao_pendente") or not v.get("descricao"))
+                    and _vagas().le_descricao(v.get("plataforma"))):
+                leitor = threading.Thread(target=self._ler_no_clique, args=(vid, v.get("plataforma")), daemon=True,
+                                          name="forcar-descricao")
+                with self._trava:
                     self._no_clique[vid] = leitor
                     self._portal_no_clique[vid] = v.get("plataforma") or "portal"
                     leitor.start()
-            return True
+                return
+        except Exception as e:  # nunca trava a fila dos cliques
+            self._falhar(vid, _ia().mascarar(str(e)) or "falha desconhecida")
+            self._soltar(vid, acordar)
+            return
         with self._trava:
-            if vid not in self._forcadas and vid not in self._na_vez():
-                self._forcadas.append(vid)
-            self._acordar()
-        return True
+            self._forcadas.append(vid)
+            if acordar:
+                self._acordar()
+
+    def _soltar(self, vid: str, acordar: bool = True) -> None:
+        """O clique desta vaga terminou: começa o seguinte, se houver."""
+        with self._trava:
+            if vid != self._vez:
+                return
+            self._vez = proxima = self._cliques.pop(0) if self._cliques else None
+        if proxima:
+            self._iniciar(proxima, acordar)
 
     def _ler_no_clique(self, vid: str, plataforma) -> None:
         """O pedido do clique: um só. Lido, a vaga vai à IA; recusado ou sem texto, o cartão mostra o motivo."""
@@ -478,6 +505,8 @@ class Fila:
                 if leu:
                     self._forcadas.append(vid)
                     self._acordar()
+            if not leu:
+                self._soltar(vid)
 
     def falhas_atuais(self) -> dict[str, dict]:
         with self._trava:
@@ -635,6 +664,8 @@ class Fila:
         finally:
             with self._trava:
                 self._grupo, self._etapa_ia = [], ""
+            for vid, _, _ in prontos:
+                self._soltar(vid, acordar=False)
 
     def _verificar_uma(self, vid: str) -> None:
         """Uma vaga forçada sozinha: preparar e, pronta, a nota."""
@@ -645,6 +676,8 @@ class Fila:
                 self._grupo = [vid]
         if pronta:
             self._notar_grupo([pronta])
+        else:
+            self._soltar(vid, acordar=False)
 
     def _verificar_forcadas(self) -> None:
         """As forçadas, na ordem (spec 062): lê o que falta uma por vez e junta até TAMANHO_GRUPO prontas num pedido;
@@ -660,6 +693,8 @@ class Fila:
                         self._grupo.append(vid)
                 if pronta:
                     prontos.append(pronta)
+                else:
+                    self._soltar(vid, acordar=False)
             if not prontos:
                 return
             self._notar_grupo(prontos)

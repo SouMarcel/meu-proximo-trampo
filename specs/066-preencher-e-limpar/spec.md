@@ -223,3 +223,9 @@ espera, pausa, busca ou fila). Um pedido por clique, sem repetição; a recusa n
 
 Pedido da pessoa: botão de lixeira no canto inferior direito de todo cartão de vaga. A vaga sai de qualquer lugar e
 fica só o necessário para não voltar numa busca. Com confirmação, porque não dá para desfazer.
+
+## Ajuste de 29/12: um clique de cada vez
+
+Pedido da pessoa: o segundo clique em Forçar verificar não roda junto; começa quando a verificação anterior termina
+(nota, falha ou aguardando), e o cartão avisa que está na fila. O primeiro continua saindo na hora. Com isso, cada
+clique é um pedido próprio à IA; o grupo de até 3 (spec 062) vale para as vagas que voltam de aguardando.
