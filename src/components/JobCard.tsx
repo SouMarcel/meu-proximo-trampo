@@ -239,9 +239,13 @@ export default function JobCard({
           {onDelete && (
             <button
               disabled={!podeGravar}
-              onClick={() => setConfirmarRemocao(true)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setConfirmarRemocao(true)
+              }}
               className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition disabled:opacity-50"
-              title="Remover de Aplicações"
+              title="Remover a vaga"
+              aria-label="Remover a vaga"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -261,10 +265,10 @@ export default function JobCard({
           }}
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-2xl bg-slate-900/75 dark:bg-slate-950/80 backdrop-blur-[2px] p-4 cursor-default"
         >
-          <span className="text-xs font-medium text-white">Remover de Aplicações?</span>
-          {textoDocumentosDaVaga(vaga) && (
-            <span className="text-[11px] text-center text-slate-200">{textoDocumentosDaVaga(vaga)}</span>
-          )}
+          <span className="text-xs font-medium text-white">Remover a vaga de todo lugar?</span>
+          <span className="text-[11px] text-center text-slate-200">
+            Anotação, currículo e carta são apagados sem volta.
+          </span>
           <button
             autoFocus
             disabled={!podeGravar}

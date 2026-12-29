@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Plane,
   Clock,
+  Trash2,
 } from "lucide-react"
 import type { Vaga, Senioridade, Versao } from "../types/api"
 import { useFerramenta, AvisoSoLeitura } from "../contexto/Ferramenta"
@@ -65,6 +66,7 @@ interface TriageReportProps {
   /** Só na Internacional: os botões Filtros da busca internacional e Prontidão internacional. */
   onAbrirFiltrosInternacional?: () => void
   onAbrirProntidao?: () => void
+  onLixeiraVaga?: (id: string) => Promise<void>
 }
 
 type Moeda = "todas" | "usd" | "eur"
@@ -223,6 +225,7 @@ export default function TriageReport({
   onMarcarTodasNaoSeguidas,
   onForcarVerificar,
   onAbrirIA,
+  onLixeiraVaga,
   area = "nacional",
   onAbrirFiltrosInternacional,
   onAbrirProntidao,
@@ -231,6 +234,7 @@ export default function TriageReport({
   const internacional = area === "internacional"
   const [subTab, setSubTab] = useState<SubTab>("pendente")
   const [verificandoMap, setVerificandoMap] = useState<Record<string, boolean>>({})
+  const [confirmarLixeira, setConfirmarLixeira] = useState<string | null>(null)
 
   const handleForcar = async (id: string) => {
     if (!onForcarVerificar) return
@@ -378,7 +382,7 @@ export default function TriageReport({
           return (
             <div
               key={vaga.id}
-              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs hover:border-indigo-200 dark:hover:border-indigo-800 transition"
+              className="relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs hover:border-indigo-200 dark:hover:border-indigo-800 transition"
             >
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 {/* Left Side: Aderência + Dados da Vaga */}
@@ -758,10 +762,10 @@ export default function TriageReport({
                   </div>
                 </div>
               </div>
-              {(etapa || falha || avisoDescricao) && (
-                <p
+              <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                <div
                   role="status"
-                  className={`mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-center gap-2 text-center text-xs font-medium ${
+                  className={`flex-1 flex items-center justify-center gap-2 text-center text-xs font-medium ${
                     falha
                       ? "text-rose-600 dark:text-rose-400"
                       : etapa
@@ -769,9 +773,63 @@ export default function TriageReport({
                         : "text-amber-600 dark:text-amber-400"
                   }`}
                 >
-                  {etapa && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
-                  <span>{etapa ?? (falha ? `Não deu para verificar: ${falha}` : "Lê descrição antes da IA")}</span>
-                </p>
+                  {(etapa || falha || avisoDescricao) && (
+                    <>
+                      {etapa && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                      <span>{etapa ?? (falha ? `Não deu para verificar: ${falha}` : "Lê descrição antes da IA")}</span>
+                    </>
+                  )}
+                </div>
+                {onLixeiraVaga && (
+                  <button
+                    type="button"
+                    disabled={!podeGravar}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setConfirmarLixeira(vaga.id)
+                    }}
+                    className="shrink-0 p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition disabled:opacity-50"
+                    title="Remover a vaga"
+                    aria-label="Remover a vaga"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {onLixeiraVaga && confirmarLixeira === vaga.id && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-2xl bg-slate-900/75 dark:bg-slate-950/80 backdrop-blur-[2px] p-4 cursor-default"
+                >
+                  <span className="text-xs font-medium text-white">Remover a vaga de todo lugar?</span>
+                  <span className="text-[11px] text-center text-slate-200">
+                    Anotação, currículo e carta são apagados sem volta.
+                  </span>
+                  <button
+                    type="button"
+                    autoFocus
+                    disabled={!podeGravar}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void onLixeiraVaga(vaga.id)
+                      setConfirmarLixeira(null)
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md transition disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Confirmar remoção</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setConfirmarLixeira(null)
+                    }}
+                    className="text-[11px] text-slate-300 hover:text-white hover:underline"
+                  >
+                    Cancelar
+                  </button>
+                </div>
               )}
             </div>
           )

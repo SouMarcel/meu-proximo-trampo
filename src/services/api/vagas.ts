@@ -24,6 +24,9 @@ export const atualizar = (vagaId: string, campos: CamposEditaveis) =>
 
 export const remover = (vagaId: string) => pedir<{ ok: boolean; documentos_apagados?: string[] }>("DELETE", `/api/vagas/${id(vagaId)}`)
 
+export const lixeira = (vagaId: string) =>
+  pedir<{ ok: boolean; documentos_apagados?: string[] }>("POST", `/api/vagas/${id(vagaId)}/lixeira`, {})
+
 export const analisar = (vagaId: string) =>
   pedir<{ verificando: string[]; verificando_agora?: string | null }>("POST", `/api/vagas/${id(vagaId)}/analisar`, {})
 

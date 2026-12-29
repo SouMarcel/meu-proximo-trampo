@@ -377,6 +377,21 @@ function Pagina({
     }
   }
 
+  const handleLixeiraVaga = async (id: string) => {
+    if (!podeGravar) {
+      showToast(motivoSemGravar(servidor, podeAlterar), "erro")
+      return
+    }
+    try {
+      await naFila(id, () => vagasApi.lixeira(id))
+      await carregarVagas()
+      if (detalheId === id) setDetalheId(null)
+      showToast("Vaga removida. Ela não volta numa nova busca.")
+    } catch (e) {
+      avisarErro(e, "Não deu para remover a vaga.")
+    }
+  }
+
   const handleUpdateVaga = (id: string, campos: CamposEditaveis, sucesso?: string) => gravar(id, campos, sucesso)
 
   const handleMoveStage = (id: string, etapa: Etapa) => {
@@ -510,7 +525,7 @@ function Pagina({
             onOcultarExcluidas={mudarOcultarExcluidas}
             onSelectVaga={(v) => setDetalheId(v.id)}
             onMoveStage={handleMoveStage}
-            onDeleteVaga={handleDeleteVaga}
+            onDeleteVaga={handleLixeiraVaga}
             onOpenAddModal={() => setIsAddModalOpen(true)}
             onUpdateVaga={handleUpdateVaga}
             onPreparar={(id) => {
@@ -554,6 +569,7 @@ function Pagina({
               onMarcarTodasNaoSeguidas={handleMarcarTodasNaoSeguidas}
               onForcarVerificar={handleForcarVerificar}
               onAbrirIA={() => setIsAIModalOpen(true)}
+              onLixeiraVaga={handleLixeiraVaga}
             />
           </div>
         )}
@@ -585,6 +601,7 @@ function Pagina({
               onMarcarTodasNaoSeguidas={handleMarcarTodasNaoSeguidas}
               onForcarVerificar={handleForcarVerificar}
               onAbrirIA={() => setIsAIModalOpen(true)}
+              onLixeiraVaga={handleLixeiraVaga}
               onAbrirFiltrosInternacional={() => setFiltrosModo("internacional")}
               onAbrirProntidao={() => setPerfilAberto({ tela: "analises" })}
             />
