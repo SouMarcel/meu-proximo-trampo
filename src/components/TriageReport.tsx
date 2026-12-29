@@ -12,6 +12,7 @@ import {
   DollarSign,
   Calendar,
   RotateCcw,
+  Loader2,
   ShieldAlert,
   Search,
   ArrowUpDown,
@@ -365,6 +366,14 @@ export default function TriageReport({
           const naFila = nota.tipo === "na_fila" ? nota.posicao : null
           const isVerificando = Boolean(verificandoMap[vaga.id] || nota.tipo === "verificando" || naFila !== null)
           const linkVaga = linkSeguro(vaga.url)
+          // o passo atual do Forçar verificar, na faixa de baixo do cartão
+          const etapa = aguardando
+            ? `${textoAguardando(aguardando)}. Volta sozinha para a fila.`
+            : isVerificando
+              ? (versao?.etapas?.[vaga.id] ?? "Solicitando ao servidor…")
+              : null
+          const falha = !etapa && nota.tipo === "falha" && !semIA[vaga.id] ? nota.motivo : null
+          const avisoDescricao = !etapa && !falha && vaga.descricao_pendente && podeForcar(vaga)
 
           return (
             <div
@@ -690,31 +699,12 @@ export default function TriageReport({
                                   : "Forçar verificar"}
                           </span>
                         </button>
-                        {(isVerificando || aguardando) && (
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 text-center sm:text-right">
-                            {aguardando
-                              ? "Volta sozinha para a fila."
-                              : naFila !== null
-                              ? "Uma vaga por vez, para espaçar os pedidos aos portais e à IA."
-                              : "A nota chega em alguns minutos."}
-                          </span>
-                        )}
-                        {vaga.descricao_pendente && !isVerificando && !aguardando && (
-                          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium text-center sm:text-right">
-                            Lê descrição antes da IA
-                          </span>
-                        )}
                         {semIA[vaga.id] && !isVerificando && (
                           <span className="text-[10px] text-slate-600 dark:text-slate-400 text-center sm:text-right">
                             Para dar nota, ligue uma IA.{" "}
                             <button onClick={onAbrirIA} className="underline font-semibold">
                               IA
                             </button>
-                          </span>
-                        )}
-                        {nota.tipo === "falha" && !semIA[vaga.id] && !isVerificando && (
-                          <span className="text-[10px] text-rose-600 dark:text-rose-400 text-center sm:text-right">
-                            Não deu para verificar: {nota.motivo}
                           </span>
                         )}
                         {temNota(vaga) && !isVerificando && !aguardando && <DataDaNota vaga={vaga} />}
@@ -768,6 +758,21 @@ export default function TriageReport({
                   </div>
                 </div>
               </div>
+              {(etapa || falha || avisoDescricao) && (
+                <p
+                  role="status"
+                  className={`mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-center gap-2 text-center text-xs font-medium ${
+                    falha
+                      ? "text-rose-600 dark:text-rose-400"
+                      : etapa
+                        ? "text-indigo-600 dark:text-indigo-300"
+                        : "text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {etapa && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{etapa ?? (falha ? `Não deu para verificar: ${falha}` : "Lê descrição antes da IA")}</span>
+                </p>
+              )}
             </div>
           )
         }

@@ -278,6 +278,8 @@ export interface Versao {
   verificando?: string[]
   /** a vaga forçada em verificação agora; as outras de verificando esperam a vez (spec 056) */
   verificando_agora?: string | null
+  /** O passo atual de cada vaga no Forçar verificar, em uma frase. */
+  etapas?: Record<string, string>
   /** Vagas aguardando busca ou espera de portal (spec 057). ate vem como "AAAA-MM-DDTHH:MM" local. */
   aguardando?: Record<string, { motivo: "busca" | "espera"; portal?: string; ate?: string }>
   falhas?: Record<string, { motivo: string; em: string }>
