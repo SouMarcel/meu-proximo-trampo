@@ -668,8 +668,35 @@ def ler_automatica(nome: str, vaga: dict, agora: datetime) -> str:
         _LEITURA.release()
 
 
+_CLIQUE = threading.Lock()  # um pedido de clique por vez
+
+
+def _pedir_no_clique(fonte, vaga: dict) -> tuple[str, bool]:
+    """Um pedido agora, a pedido da pessoa: sem olhar a espera, a pausa, a busca ou a leitura automática. A recusa não
+    reinicia a espera que já valia, e o bloqueio de uma busca em andamento continua como estava. Devolve (texto,
+    recusou); o erro do portal sobe."""
+    with _CLIQUE:
+        esp = getattr(fonte, "espera", None)
+        estado = getattr(fonte, "_estado", {})
+        livre = leitura_livre()
+        if livre:
+            _comum.esquecer()
+        antes, estado["bloqueado"] = not livre and estado.get("bloqueado", False), False
+        try:
+            with _comum.clique(bool(esp and esp())):
+                try:
+                    texto = fonte.descrever(vaga)
+                except Exception:
+                    if getattr(fonte, "parada", lambda: False)():
+                        return "", True
+                    raise
+                return texto, getattr(fonte, "parada", lambda: False)()
+        finally:
+            estado["bloqueado"] = antes or estado.get("bloqueado", False)
+
+
 @_origem_linkedin("forcar")
-def descrever_uma(vid: str) -> dict:
+def descrever_uma(vid: str, clique: bool = False) -> dict:
     """A descrição de uma vaga só (spec 021, Forçar verificar): no máximo um pedido ao portal, pela descrever() da
     fonte, fora da espera do portal e fora de uma busca ou de outra leitura. O texto é gravado com
     banco.completar_descricao. Devolve {"descricao", "motivo"}; motivo None quando leu, senão "sem_vaga",
@@ -681,6 +708,18 @@ def descrever_uma(vid: str) -> dict:
                         if f.PLATAFORMA == v.get("plataforma") and hasattr(f, "descrever")), (None, None))
     if fonte is None:
         return {"descricao": "", "motivo": "sem_fonte"}
+    if clique:
+        copia = dict(v)
+        try:
+            texto, recusou = _pedir_no_clique(fonte, copia)
+        except Exception as e:  # cada portal tem o seu tipo de erro
+            if isinstance(e, _comum.FonteErro) and e.codigo in (404, 410):
+                banco.marcar_fora_do_ar(vid)
+                return {"descricao": "", "motivo": "vazia"}
+            return {"descricao": "", "motivo": "erro"}
+        if recusou:
+            return {"descricao": "", "motivo": "bloqueio"}
+        return _gravar_descricao(vid, texto, copia)
     if fontes_em_espera([nome]):
         return {"descricao": "", "motivo": "espera"}
     if not _LEITURA.acquire(blocking=False):
@@ -700,6 +739,10 @@ def descrever_uma(vid: str) -> dict:
             return {"descricao": "", "motivo": "bloqueio" if parou else "erro"}
     finally:
         _LEITURA.release()
+    return _gravar_descricao(vid, texto, copia)
+
+
+def _gravar_descricao(vid: str, texto: str, copia: dict) -> dict:
     texto = str(texto or "").strip()
     if not texto:
         return {"descricao": "", "motivo": "vazia"}

@@ -10,11 +10,13 @@ import hashlib
 import json
 import random
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
 import urllib.request
 import math
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -220,9 +222,24 @@ def aviso_pausa(portal: str, no_portal: str, var: str, p: dict, pedidos: int) ->
     return f"{texto} Atenção: {p['ajuste']}." if p["ajuste"] else texto
 
 
+# Forçar verificar (constituição VI): o pedido do clique, só na thread dele, não respeita a espera nem a pausa.
+_clique = threading.local()
+
+
+@contextmanager
+def clique(manter_espera: bool):
+    """Um pedido pedido pela pessoa: dentro do bloco, a espera e a pausa do portal não valem. `manter_espera`: já
+    havia uma espera, e uma recusa não a reinicia."""
+    _clique.ativo, _clique.manter = True, manter_espera
+    try:
+        yield
+    finally:
+        _clique.ativo = False
+
+
 def pausar(estado: dict, faixa: tuple[float, float]) -> None:
     """Espera um intervalo sorteado em `faixa` desde o último pedido ao portal (estado["ultimo"])."""
-    if estado["ultimo"] is not None:
+    if estado["ultimo"] is not None and not getattr(_clique, "ativo", False):
         espera = estado["ultimo"] + random.uniform(*faixa) - time.monotonic()
         if espera > 0:
             time.sleep(espera)
@@ -232,6 +249,11 @@ def pausar(estado: dict, faixa: tuple[float, float]) -> None:
 def gravar_espera(arq: Path, motivo: str, agora: datetime | None = None) -> datetime:
     """Grava o começo da espera do portal (fora do Git, em .cache/); se não der para gravar, segue sem ela."""
     agora = agora or datetime.now()
+    if getattr(_clique, "ativo", False) and _clique.manter:
+        try:
+            return datetime.fromisoformat(str(json.loads(arq.read_text(encoding="utf-8"))["desde"]))
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
     try:
         arq.parent.mkdir(parents=True, exist_ok=True)
         arq.write_text(json.dumps({"desde": agora.isoformat(timespec="seconds"), "motivo": motivo},
@@ -243,6 +265,8 @@ def gravar_espera(arq: Path, motivo: str, agora: datetime | None = None) -> date
 
 def ler_espera(arq: Path, duracao: timedelta, agora: datetime | None = None) -> dict | None:
     """{"ate", "motivo"} durante `duracao` depois do último bloqueio gravado; None fora dela ou sem arquivo legível."""
+    if getattr(_clique, "ativo", False):
+        return None
     agora = agora or datetime.now()
     try:
         dados = json.loads(arq.read_text(encoding="utf-8"))
