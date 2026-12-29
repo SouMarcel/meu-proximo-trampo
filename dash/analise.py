@@ -346,8 +346,9 @@ def analisar_lote(lote: list[dict], sem_descricao=frozenset()) -> tuple[list[str
 
 
 class Fila:
-    """Uma análise por vez. As vagas que a pessoa forçou (forcar) formam uma fila, na ordem dos cliques, e são
-    verificadas antes das automáticas (spec 056): a descrição que falta, uma por vez e com a pausa do portal, e o
+    """Uma análise por vez. A descrição que falta numa vaga forçada é pedida no clique, fora da fila e sem esperar
+    (spec 066). As vagas que a pessoa forçou (forcar) formam depois uma fila, na ordem em que ficam prontas, e são
+    verificadas antes das automáticas (spec 056), com o
     pedido à IA com até TAMANHO_GRUPO vagas prontas (spec 062), com a pausa FORCAR_PAUSA entre dois pedidos. A
     análise automática vai lote a lote, com ANALISE_PAUSA, e espera no limite de uso (spec 062). A nota só sai com a descrição (spec 057):
     com uma busca rodando ou o portal em espera, a vaga fica aguardando e volta sozinha para a fila. Pedidos que
@@ -433,7 +434,8 @@ class Fila:
                     leitor.start()
             return True
         with self._trava:
-            self._forcadas.append(vid)
+            if vid not in self._forcadas and vid not in self._na_vez():
+                self._forcadas.append(vid)
             self._acordar()
         return True
 
