@@ -797,12 +797,31 @@ class TestRotasDocumentos(Base):
 
         self.assertEqual(status, 409)
         self.assertIn("aberto em outro programa", r.get("erro", ""))
+        with mock.patch.object(cia, "apagar_lote", side_effect=cia.GeracaoErro("aberto em outro programa")):
+            self.assertEqual(self.pedir("POST", "/api/vagas/v3/lixeira", {})[0], 409)
         v3 = banco.obter("v3")
         self.assertEqual(v3["triagem"], "seguir")
         self.assertEqual(v3["etapa"], "entrevista")
         self.assertEqual(v3["curriculos"], ["cv-v3"])
         self.assertEqual(len(v3["documentos"]), 1)
         self.assertTrue((cia.CURRICULOS / "carta-v3.meta.json").exists())
+
+    def test_lixeira_apaga_documentos_e_deixa_a_ficha(self):
+        banco.inserir_vagas([{"id": "v5", "titulo": "Analista", "empresa": "Tech Alpha", "origem": "indeed",
+                              "triagem": "seguir", "etapa": "salva", "anotacao": "x",
+                              "documentos": [{"tipo": "carta", "nome": "carta-v5", "criado_em": "2026-11-20T10:00:00"}]}])
+        meta = {"nome": "carta-v5", "tipo": "carta", "alvo": {"tipo": "vaga", "id": "v5"},
+                "arquivos": {"txt": "carta-v5.txt"}}
+        (cia.CURRICULOS / "carta-v5.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        (cia.CURRICULOS / "carta-v5.txt").write_text("texto", encoding="utf-8")
+        status, r = self.pedir("POST", "/api/vagas/v5/lixeira", {})
+        self.assertEqual((status, r["documentos_apagados"]), (200, ["carta-v5"]))
+        self.assertFalse((cia.CURRICULOS / "carta-v5.txt").exists())
+        v5 = banco.obter("v5")
+        self.assertTrue(banco.arquivada(v5))
+        self.assertNotIn("anotacao", v5)
+        self.assertNotIn("etapa", v5)
+        self.assertEqual(self.pedir("POST", "/api/vagas/nao-existe/lixeira", {})[0], 404)
 
     def test_delete_vaga_sem_documentos(self):
         banco.inserir_vagas([{

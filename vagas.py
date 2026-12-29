@@ -702,7 +702,7 @@ def descrever_uma(vid: str, clique: bool = False) -> dict:
     banco.completar_descricao. Devolve {"descricao", "motivo"}; motivo None quando leu, senão "sem_vaga",
     "sem_fonte", "espera", "busca", "bloqueio", "erro" ou "vazia"."""
     v = banco.obter(vid)
-    if v is None:
+    if v is None or banco.arquivada(v):
         return {"descricao": "", "motivo": "sem_vaga"}
     nome, fonte = next(((n, f) for n, f in FONTES.items()
                         if f.PLATAFORMA == v.get("plataforma") and hasattr(f, "descrever")), (None, None))

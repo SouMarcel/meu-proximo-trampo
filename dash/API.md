@@ -214,6 +214,12 @@ gerados para a vaga (spec 061; tudo ou nada) e zera `curriculos`/`documentos` de
 documentos_apagados: string[]}`. Erros: 404; 409 com a mensagem quando um arquivo está aberto em outro programa (a vaga
 não é removida).
 
+**`POST /api/vagas/{id}/lixeira`** (spec 066) — a lixeira do cartão. Apaga os documentos gerados (como o `DELETE`; 409
+com arquivo aberto) e a análise de reprovação, e a vaga fica arquivada só com o que impede a busca de trazê-la de novo
+(ids, links, cargo, empresa, portal e datas): sem anotação, etapa, nota nem descrição, em qualquer tela. Resposta
+`{ok: true, documentos_apagados: string[]}`. Antes, uma cópia diária do banco. Relatos, histórias e respostas de
+formulário ficam.
+
 **`POST /api/vagas/{id}/analisar`** **[local]** — "Forçar verificar" (Vagas Nacionais e Vagas Internacionais, vaga sem nota ou com
 `nota_sem_descricao`, triagem pendente ou fora). Corpo `{}`. Resposta 202 `{verificando: string[], verificando_agora: string|null}`
 (a atual primeiro, depois a fila, na ordem dos cliques; spec 056). Erros: 404; 409 "a vaga já tem nota"; 409 `{erro: "Para dar nota, ligue uma IA", sem_ia: true}`.

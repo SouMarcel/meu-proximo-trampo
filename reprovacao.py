@@ -405,6 +405,14 @@ def obter(vaga_id: str) -> dict | None:
     return com_calculos(a) if a else None
 
 
+def apagar(vaga_id: str) -> None:
+    """A vaga foi para a lixeira: a análise de reprovação dela sai junto (os relatos já guardados ficam)."""
+    with TRAVA:
+        d = _carregar()
+        if d.pop(str(vaga_id), None) is not None:
+            _gravar(d)
+
+
 def _atualizar(vaga_id: str, **campos) -> dict:
     with TRAVA:
         d = _carregar()
