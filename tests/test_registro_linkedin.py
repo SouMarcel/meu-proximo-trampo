@@ -136,6 +136,34 @@ class TestRegistro(Base):
             self.assertTrue(hasattr(fn, "__wrapped__"), nome)
 
 
+class TestCliqueDeVerdade(Base):
+    """Forçar verificar com o LinkedIn real e a rede falsa: espera ativa, busca em andamento e pedido recente."""
+
+    def clicar(self, resposta):
+        self.rede(li, [resposta])
+        _comum.gravar_espera(li.ARQ_ESPERA, "excesso de pedidos", datetime.now() - timedelta(hours=1))
+        antes = li.ARQ_ESPERA.read_text(encoding="utf-8")
+        li._estado["ultimo"] = li.time.monotonic()
+        doc = {"id": "li-1", "plataforma": "LinkedIn", "descricao": ""}
+        with mock.patch.object(vagas.banco, "obter", return_value=doc), \
+                mock.patch.object(vagas.banco, "completar_descricao") as gravou, \
+                mock.patch.object(li.link, "vaga_linkedin", return_value={"descricao": "Texto."}), \
+                mock.patch.object(li, "PAUSA", (30, 30)), \
+                mock.patch.object(vagas, "ocupada", return_value={"origem": "pagina"}):
+            r = vagas.descrever_uma("li-1", clique=True)
+        li.time.sleep.assert_not_called()
+        self.assertEqual(li.ARQ_ESPERA.read_text(encoding="utf-8"), antes)
+        self.assertEqual(len(self.registro()), 1)
+        self.assertIsNotNone(li.espera())  # fora do clique, a espera continua valendo
+        return r["motivo"], gravou.call_count
+
+    def test_recusa_nao_reinicia_a_espera(self):
+        self.assertEqual(self.clicar(429), ("bloqueio", 0))
+
+    def test_resposta_grava_o_texto(self):
+        self.assertEqual(self.clicar("<html></html>"), (None, 1))
+
+
 class TestResumo(Base):
     def gravar(self, itens):
         li.ARQ_PEDIDOS.write_text(json.dumps(itens), encoding="utf-8")

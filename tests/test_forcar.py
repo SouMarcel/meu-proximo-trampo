@@ -10,6 +10,7 @@ import tempfile
 import threading
 import types
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -20,6 +21,7 @@ import banco  # noqa: E402
 import filtros  # noqa: E402
 import ia  # noqa: E402
 import vagas  # noqa: E402
+from fontes import _comum  # noqa: E402
 
 CFG = {"fontes": ["indeed"], "termos": ["analista"], "localidade": {"pais": "Brasil"},
        "modelos": {"remoto": True, "hibrido": True, "presencial": True}, "janela_horas": 168}
@@ -92,6 +94,8 @@ class Base(unittest.TestCase):
     def forcar(self, fila, *ids):
         for vid in ids:
             self.assertTrue(fila.forcar(vid))
+        for leitor in list(fila._no_clique.values()):
+            leitor.join(20)
         t = fila._thread
         if t is not None:
             t.join(20)
@@ -217,27 +221,6 @@ class TestFila(Base):
         self.assertEqual(a["aderencia"], 70)
         self.assertNotIn("nota_sem_descricao", a)
 
-    def test_na_espera_aguarda_sem_ia(self):  # spec 057, FR-001, FR-002 (antes: nota provisória, spec 021)
-        self.ia_falsa()
-        self.fonte.espera = lambda: {"ate": "2026-10-19T20:00", "motivo": "excesso de pedidos"}
-        gravar(vaga("a", descricao="", descricao_pendente=True))
-        with mock.patch.object(analise, "ligada", return_value=True), mock.patch.object(self.fila, "_acordar"):
-            self.fila.forcar("a")
-        self.fila._proxima_forcada()
-        self.fila._verificar_uma("a")
-        self.assertEqual((self.fonte.lidas, self.pedidos_ia), ([], []))  # nenhum pedido ao portal nem à IA
-        self.assertEqual(self.fila.aguardando(), {"a": {"motivo": "espera", "portal": "Falsa", "ate": "2026-10-19T20:00"}})
-        self.assertNotIn("aderencia", banco.obter("a"))
-        self.assertEqual(self.fila._retomar_aguardando(), [])  # a espera continua
-        self.fonte.espera = lambda: None  # a espera acabou: volta para a fila e ganha a nota com o texto
-        self.assertEqual(self.fila._retomar_aguardando(), ["a"])
-        self.assertEqual((self.fila.verificando(), self.fila.aguardando()), (["a"], {}))
-        self.fila._proxima_forcada()
-        self.fila._verificar_uma("a")
-        a = banco.obter("a")
-        self.assertEqual((self.fonte.lidas, a["aderencia"]), (["a"], 70))
-        self.assertNotIn("nota_sem_descricao", a)
-
     def test_portal_sem_leitura_falha_sem_ia(self):  # spec 057, FR-009 (sem os dados do portal)
         self.ia_falsa()
         gravar(vaga("a", plataforma="Outra", descricao="", analise_status="sem_dados"))
@@ -251,6 +234,52 @@ class TestFila(Base):
         self.forcar(self.fila, "f")
         f = banco.obter("f")
         self.assertEqual((f["aderencia"], f["triagem"]), (70, "fora"))
+
+
+class TestNoClique(Base):
+    """Forçar verificar pede a descrição na hora (constituição VI): espera, pausa, busca e fila não seguram o clique."""
+
+    def setUp(self):
+        super().setUp()
+        self.ia_falsa()
+        self.fila = analise.Fila()
+        gravar(vaga("a", descricao="", descricao_pendente=True))
+
+    def test_na_espera_e_com_busca_rodando_pede_na_hora(self):
+        self.fonte.espera = lambda: {"ate": "2026-10-19T20:00", "motivo": "excesso de pedidos"}
+        with mock.patch.object(vagas, "ocupada", return_value={"origem": "pagina"}), vagas._LEITURA:
+            self.forcar(self.fila, "a")
+        self.assertEqual((self.fonte.lidas, banco.obter("a")["aderencia"], self.fila.aguardando()), (["a"], 70, {}))
+
+    def test_recusa_pede_uma_vez_e_mostra_o_motivo(self):
+        f = fonte_falsa(erro=RuntimeError("429"), parada=True,
+                        espera={"ate": "2026-10-19T20:00", "motivo": "excesso de pedidos"})
+        self.usar_fonte(f)
+        self.forcar(self.fila, "a")
+        self.assertEqual((f.lidas, self.pedidos_ia, self.fila.aguardando()), (["a"], [], {}))
+        self.assertIn("recusou o pedido agora", self.fila.falhas_atuais()["a"]["motivo"])
+
+    def test_bloqueio_da_busca_em_andamento_continua(self):
+        self.fonte._estado = {"bloqueado": True}
+        with mock.patch.object(vagas, "ocupada", return_value={"origem": "pagina"}):
+            self.forcar(self.fila, "a")
+        self.assertEqual((self.fonte.lidas, self.fonte._estado["bloqueado"]), (["a"], True))
+
+    def test_so_a_thread_do_clique_ignora_a_espera_e_a_recusa_nao_a_reinicia(self):
+        arq, duracao = self.tmp / "espera.json", timedelta(hours=6)
+        desde = _comum.gravar_espera(arq, "excesso de pedidos", datetime.now() - timedelta(hours=1))
+        antes = arq.read_text(encoding="utf-8")
+        fora = []
+        with _comum.clique(True):
+            self.assertIsNone(_comum.ler_espera(arq, duracao))
+            t = threading.Thread(target=lambda: fora.append(_comum.ler_espera(arq, duracao)))
+            t.start()
+            t.join(5)
+            self.assertEqual(_comum.gravar_espera(arq, "excesso de pedidos"), desde.replace(microsecond=0))
+        self.assertEqual((bool(fora[0]), arq.read_text(encoding="utf-8")), (True, antes))
+        with _comum.clique(False):  # sem espera antes do clique: a recusa grava uma
+            _comum.gravar_espera(arq, "novo")
+        self.assertIn("novo", arq.read_text(encoding="utf-8"))
 
 
 class TestFilaSequencial(Base):
@@ -289,22 +318,6 @@ class TestFilaSequencial(Base):
         self.assertEqual(self.ids_dos_pedidos(), [["c", "a", "b"], ["d", "e"]])
         self.assertEqual(self.sonos, [5.0])  # nenhuma pausa antes do primeiro pedido
         self.assertTrue(all(banco.obter(v)["analise_status"] == "feita" for v in "abcde"))
-
-    def test_pausa_do_portal_entre_leituras_do_mesmo_portal(self):  # FR-003, SC-002
-        self.ia_falsa()
-        self.fonte.pausa = lambda: {"faixa": (8.0, 12.0)}
-        outra = fonte_falsa()
-        outra.PLATAFORMA = "Outra Falsa"
-        p = mock.patch.dict(vagas.FONTES, {"outra": outra})
-        p.start()
-        self.addCleanup(p.stop)
-        with mock.patch.object(analise, "pausa_ia", return_value=0.0):
-            gravar(vaga("a", descricao="", descricao_pendente=True),
-                   vaga("x", descricao="", descricao_pendente=True, plataforma="Outra Falsa"),
-                   vaga("b", descricao="", descricao_pendente=True))
-            self.rodar("a", "x", "b")
-        self.assertEqual((self.fonte.lidas, outra.lidas), (["a", "b"], ["x"]))
-        self.assertEqual(self.sonos, [8.0])  # só entre a e b (mesmo portal); x é de outro portal
 
     def test_falha_de_um_grupo_nao_afeta_os_outros(self):  # spec 056 FR-005; spec 062 US2 cenário 2
         padrao = None
@@ -358,22 +371,6 @@ class TestForcarGrupos(TestFilaSequencial):
         gravar(vaga("a"))
         self.rodar("a")
         self.assertEqual((self.ids_dos_pedidos(), self.sonos), ([["a"]], []))
-
-    def test_le_primeiro_e_manda_depois(self):  # FR-004: leituras com a pausa do portal, um pedido no fim
-        self.ia_falsa()
-        self.fonte.pausa = lambda: {"faixa": (8.0, 12.0)}
-        lidas_no_pedido = []
-        padrao = ia.responder.side_effect
-
-        def responder(pedido, **kw):
-            lidas_no_pedido.append(list(self.fonte.lidas))
-            return padrao(pedido, **kw)
-        ia.responder.side_effect = responder
-        gravar(*[vaga(v, descricao="", descricao_pendente=True) for v in "abc"])
-        self.rodar("a", "b", "c")
-        self.assertEqual(self.ids_dos_pedidos(), [["a", "b", "c"]])
-        self.assertEqual(lidas_no_pedido, [["a", "b", "c"]])
-        self.assertEqual(self.sonos, [8.0, 8.0])
 
     def test_vaga_que_mira_a_ia_vai_sozinha(self):  # US2 cenário 3 (spec 034)
         self.ia_falsa()

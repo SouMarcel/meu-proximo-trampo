@@ -57,6 +57,12 @@ def _ia():
     return ia
 
 
+def _comum():
+    _vagas()  # põe a raiz do projeto no caminho
+    from fontes import _comum as comum
+    return comum
+
+
 def _vagas():
     _raiz()
     import vagas
@@ -340,8 +346,9 @@ def analisar_lote(lote: list[dict], sem_descricao=frozenset()) -> tuple[list[str
 
 
 class Fila:
-    """Uma análise por vez. As vagas que a pessoa forçou (forcar) formam uma fila, na ordem dos cliques, e são
-    verificadas antes das automáticas (spec 056): a descrição que falta, uma por vez e com a pausa do portal, e o
+    """Uma análise por vez. A descrição que falta numa vaga forçada é pedida no clique, fora da fila e sem esperar
+    (spec 066). As vagas que a pessoa forçou (forcar) formam depois uma fila, na ordem em que ficam prontas, e são
+    verificadas antes das automáticas (spec 056), com o
     pedido à IA com até TAMANHO_GRUPO vagas prontas (spec 062), com a pausa FORCAR_PAUSA entre dois pedidos. A
     análise automática vai lote a lote, com ANALISE_PAUSA, e espera no limite de uso (spec 062). A nota só sai com a descrição (spec 057):
     com uma busca rodando ou o portal em espera, a vaga fica aguardando e volta sozinha para a fila. Pedidos que
@@ -358,6 +365,7 @@ class Fila:
         self._lendo: str | None = None  # a forçada que está sendo preparada agora (a descrição lida, se faltar)
         self._grupo: list[str] = []  # as forçadas prontas, que vão juntas no próximo pedido à IA (spec 062)
         self._aguardando: dict[str, dict] = {}  # id -> {motivo: busca|espera, plataforma, portal?, ate?}
+        self._no_clique: dict[str, threading.Thread] = {}  # id -> a descrição sendo lida agora, fora da fila
         self._dormir, self._relogio = dormir, relogio
         self._ultima_ia: float | None = None  # o último pedido da fila à IA
         self._ultima_leitura: dict[str, float] = {}  # plataforma -> a última leitura de descrição da fila
@@ -371,7 +379,8 @@ class Fila:
         return self.ultimo_erro
 
     def _na_vez(self) -> list[str]:  # com a trava
-        return self._grupo + ([self._lendo] if self._lendo and self._lendo not in self._grupo else [])
+        na_fila = self._grupo + ([self._lendo] if self._lendo and self._lendo not in self._grupo else [])
+        return na_fila + [vid for vid in self._no_clique if vid not in na_fila]
 
     def verificando(self) -> list[str]:
         """As vagas forçadas que ainda não voltaram da IA: o grupo e a que está sendo lida, depois a fila, na ordem."""
@@ -381,7 +390,7 @@ class Fila:
     def agora(self) -> str | None:
         """A vaga forçada em verificação agora: a que está sendo lida ou, no pedido à IA, a primeira do grupo."""
         with self._trava:
-            return self._lendo or (self._grupo[0] if self._grupo else None)
+            return next(iter(self._no_clique), None) or self._lendo or (self._grupo[0] if self._grupo else None)
 
     def aguardando(self) -> dict[str, dict]:
         """As vagas forçadas que esperam a busca terminar ou o portal sair da espera: {id: {motivo, portal?, ate?}}."""
@@ -404,17 +413,56 @@ class Fila:
         return True
 
     def forcar(self, vid: str) -> bool:
-        """A pessoa pediu a nota desta vaga (botão Forçar verificar): ela entra no fim da fila, que passa na frente
-        das automáticas, mesmo já tentada ou aguardando. Não duplica. Devolve False se não há IA ligada (nada muda)."""
+        """A pessoa pediu a nota desta vaga (botão Forçar verificar). Faltando a descrição, ela é pedida ao portal na
+        hora, ignorando espera, pausa, busca e fila (constituição VI); com o texto, a vaga entra no fim da fila da IA,
+        que passa na frente das automáticas. Não duplica. Devolve False se não há IA ligada (nada muda)."""
         if not ligada():
             return False
         with self._trava:
             self.falhas.pop(vid, None)
             self._aguardando.pop(vid, None)
-            if vid not in self._na_vez() and vid not in self._forcadas:
+            if vid in self._na_vez() or vid in self._forcadas:
+                return True
+        v = banco.obter(vid)
+        if (v and (v.get("descricao_pendente") or not v.get("descricao"))
+                and _vagas().le_descricao(v.get("plataforma"))):
+            leitor = threading.Thread(target=self._ler_no_clique, args=(vid, v.get("plataforma")), daemon=True,
+                                      name="forcar-descricao")
+            with self._trava:
+                if vid not in self._no_clique:
+                    self._no_clique[vid] = leitor
+                    leitor.start()
+            return True
+        with self._trava:
+            if vid not in self._forcadas and vid not in self._na_vez():
                 self._forcadas.append(vid)
             self._acordar()
         return True
+
+    def _ler_no_clique(self, vid: str, plataforma) -> None:
+        """O pedido do clique: um só. Lido, a vaga vai à IA; recusado ou sem texto, o cartão mostra o motivo."""
+        vagas, portal, leu = _vagas(), plataforma or "portal", False
+        try:
+            motivo = vagas.descrever_uma(vid, clique=True)["motivo"]
+            leu = motivo is None
+            if motivo == "bloqueio":
+                espera = vagas.espera_da_plataforma(plataforma)
+                quando = f"; espera até {_comum().ate_quando(espera['ate'])}" if espera else ""
+                self._falhar(vid, f"o {portal} recusou o pedido agora{quando}. Tente de novo depois ou cole o texto "
+                                  "em Colar a descrição")
+            elif motivo == "vazia":
+                self._falhar(vid, f"o anúncio não está mais no {portal} (a descrição veio vazia)")
+            elif motivo not in (None, "sem_vaga"):
+                self._falhar(vid, f"não deu para ler a descrição no {portal}; tente de novo ou cole o texto em "
+                                  "Colar a descrição")
+        except Exception as e:  # nunca derruba o servidor
+            self._falhar(vid, _ia().mascarar(str(e)) or "falha desconhecida")
+        finally:
+            with self._trava:
+                self._no_clique.pop(vid, None)
+                if leu:
+                    self._forcadas.append(vid)
+                    self._acordar()
 
     def falhas_atuais(self) -> dict[str, dict]:
         with self._trava:

@@ -217,11 +217,11 @@ não é removida).
 **`POST /api/vagas/{id}/analisar`** **[local]** — "Forçar verificar" (Vagas Nacionais e Vagas Internacionais, vaga sem nota ou com
 `nota_sem_descricao`, triagem pendente ou fora). Corpo `{}`. Resposta 202 `{verificando: string[], verificando_agora: string|null}`
 (a atual primeiro, depois a fila, na ordem dos cliques; spec 056). Erros: 404; 409 "a vaga já tem nota"; 409 `{erro: "Para dar nota, ligue uma IA", sem_ia: true}`.
-O andamento chega por `/api/versao` (`verificando`, `verificando_agora`, `aguardando`, `falhas`). As vagas forçadas vão uma
-por vez (spec 056): a descrição que falta, com a pausa do portal (no LinkedIn, `LINKEDIN_FORCAR_PAUSA`, 30 a 600 s,
-padrão 60), e o pedido à IA só com ela, com `FORCAR_PAUSA` (.env, 0 a 60 s, padrão 5) entre dois pedidos e uma nova
-tentativa quando a IA falha; a página mostra "Na fila (posição N)" para as que esperam. A nota só sai com a descrição
-(spec 057): com uma busca rodando ou o portal em espera, a vaga vai para `aguardando` e volta sozinha; portal que não
+O andamento chega por `/api/versao` (`verificando`, `verificando_agora`, `aguardando`, `falhas`). As vagas forçadas vão em grupos
+de até 3 para a IA, com `FORCAR_PAUSA` (.env, 0 a 60 s, padrão 5) entre dois pedidos e uma nova tentativa quando a IA
+falha. A descrição que falta é pedida ao portal na hora do clique (spec 066; constituição VI), sem esperar fila,
+pausa, busca ou a espera do portal: um pedido por clique, e a recusa vai para `falhas` sem reiniciar a espera. A nota
+só sai com a descrição (spec 057); portal que não
 entrega o texto (JobGether) dá a nota provisória pelos dados do portal (`nota_dados_portal`) ou, sem eles, uma falha
 que pede para colar a descrição.
 

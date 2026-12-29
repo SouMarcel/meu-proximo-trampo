@@ -24,11 +24,12 @@ OpenCode e outros assistentes que leem `AGENTS.md`. Responda e escreva em portug
   bloqueio. Depois de um bloqueio, o portal fica de fora pelo tempo do `<PORTAL>_ESPERA` no `.env` (minutos,
   60 a 2880, padrão 360 = 6 horas; spec 064), e a busca pergunta antes de seguir sem ele (`vagas.py buscar` sai com código 5; repita com
   `--confirmar-espera` só com o OK da pessoa). A pausa de cada portal que lê páginas é ajustável no
-  `.env` (`<PORTAL>_PAUSA`, de 3 a 60 s; exemplos em `.env.exemplo`); o Forçar verificar lê uma vaga por vez, com essa
-  pausa entre leituras (no LinkedIn, `LINKEDIN_FORCAR_PAUSA`, 30 a 600 s, padrão 60), e manda até 3 vagas por pedido à IA,
+  `.env` (`<PORTAL>_PAUSA`, de 3 a 60 s; exemplos em `.env.exemplo`); o Forçar verificar pede a descrição na hora do
+  clique, mesmo com o portal em espera (um pedido por clique, sem repetir; a recusa não reinicia a espera; spec 066,
+  constituição VI, exceção só do clique da pessoa), e manda até 3 vagas por pedido à IA,
   com `FORCAR_PAUSA` (0 a 60 s, padrão 5) entre pedidos (specs 056 e 062); a análise automática depois da busca vai lote
-  a lote, com `ANALISE_PAUSA` (5 a 120 s, padrão 20), e no limite de uso (429) espera e diminui o lote (spec 062); a nota só sai com a descrição no computador, e com busca rodando ou portal em espera a
-  vaga aguarda e volta sozinha (spec 057). O JobGether entra só pela API que o
+  a lote, com `ANALISE_PAUSA` (5 a 120 s, padrão 20), e no limite de uso (429) espera e diminui o lote (spec 062); a nota só sai com a descrição no computador; recusado o pedido
+  do clique, a vaga mostra o motivo (spec 057). O JobGether entra só pela API que o
   portal oferece a assistentes de IA; os termos dele proíbem acesso automatizado, e ele vem ligado por padrão por
   decisão registrada (constituição VI, "Termos contrários", spec 030); a página da vaga não é lida, e no bloqueio
   ele fica em espera (`JOBGETHER_PAUSA`, de 2 a 60 s). A FullStack também tem termos que proíbem acesso

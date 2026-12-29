@@ -212,3 +212,9 @@ dia continua marcada.
 - A parte visual é feita no front React (branch `frontend-react`), depois do contrato em `dash/API.md`.
 - O plano confere a constituição (consultas espaçadas aos portais e confirmação antes de apagar) e, se preciso, propõe
   a emenda.
+
+## Ajuste de 28/12: Forçar verificar pede na hora
+
+Decisão da pessoa: o Forçar verificar ignora qualquer prazo e pede a descrição no instante do clique (portal em
+espera, pausa, busca ou fila). Um pedido por clique, sem repetição; a recusa não reinicia a espera que já valia
+(escolha do assistente, a confirmar) e aparece na vaga. Substitui, para o clique, o "aguardando" das specs 056/057.

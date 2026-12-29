@@ -1,5 +1,13 @@
 <!--
-Relatório de impacto da emenda (2026-12-28)
+Relatório de impacto da emenda (2026-12-28, Forçar verificar)
+- Versão: 5.7.0 → 5.8.0 (MINOR: exceção no princípio VI)
+- Princípio VI: o clique em Forçar verificar pede a descrição na hora, mesmo com o portal em espera: um pedido por
+  clique, sem repetição, e a recusa não reinicia a espera que já valia.
+- Motivo: decisão do usuário (spec 066): o pedido dele não deve esperar fila nem prazo.
+- Arquivos atualizados: AGENTS.md, dash/API.md, .env.exemplo, spec 066.
+- Pendências: nenhuma.
+
+Emenda anterior (2026-12-28)
 - Versão: 5.6.0 → 5.7.0 (MINOR: regra nova no princípio V)
 - Princípio V, "Rotinas ligadas pela pessoa": leitura automática de descrições e limpeza automática vêm desligadas;
   ligar vale para as execuções seguintes.
@@ -213,7 +221,9 @@ vaga original quando pedido); consultas espaçadas e só o necessário (ex.: des
 vagas que vão para o relatório). Em portais sem API aberta (ex.: Indeed, LinkedIn), só a busca
 pública de vagas: sem login e sem usar a conta, as senhas ou os cookies da pessoa, com pausa
 maior entre as consultas e parando no primeiro bloqueio (limite de consultas ou pedido de
-login), sem nova tentativa nem forma de contornar. A exceção é a busca com login (abaixo). O perfil da pessoa não é lido de portais:
+login), sem nova tentativa nem forma de contornar. A exceção é a busca com login (abaixo) e o Forçar verificar:
+o clique da pessoa numa vaga pede a descrição na hora, mesmo com o portal em espera, um pedido por clique, sem
+repetição; a recusa não reinicia a espera que já valia, e nada automático usa essa exceção. O perfil da pessoa não é lido de portais:
 só dos arquivos que ela mesma baixa. Sem candidatura automática: a candidatura assistida (abaixo)
 preenche campos, e quem avança e envia é a pessoa.
 
@@ -319,4 +329,4 @@ semântica: MAJOR para remover ou redefinir princípio, MINOR para princípio ou
 PATCH para esclarecimento. Toda spec e todo plano conferem os princípios; desvio precisa de
 justificativa escrita no plano. Orientações do dia a dia ficam no README e nas skills.
 
-**Version**: 5.7.0 | **Ratified**: 2026-10-07 | **Last Amended**: 2026-12-28
+**Version**: 5.8.0 | **Ratified**: 2026-10-07 | **Last Amended**: 2026-12-28

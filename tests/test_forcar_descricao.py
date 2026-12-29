@@ -44,45 +44,14 @@ class BaseFila(Base):
 
 
 class TestDescricaoObrigatoria(BaseFila):
-    def test_busca_rodando_aguarda_e_volta(self):  # FR-002
-        self.ia_falsa()
-        gravar(vaga("a", descricao="", descricao_pendente=True))
-        with mock.patch.object(vagas, "ocupada", return_value={"origem": "pagina"}):
-            self.uma("a")
-            self.assertEqual(self.fila.aguardando(), {"a": {"motivo": "busca"}})
-            self.assertEqual(self.fila._retomar_aguardando(), [])  # a busca continua
-        self.assertEqual((self.fonte.lidas, self.pedidos_ia), ([], []))
-        self.assertEqual(self.fila._retomar_aguardando(), ["a"])  # a busca terminou
-        self.fila._proxima_forcada()
-        self.fila._verificar_uma("a")
-        self.assertEqual(banco.obter("a")["aderencia"], 70)
-
-    def test_bloqueio_na_leitura_aguarda(self):
-        self.ia_falsa()
-        f = fonte_falsa(erro=RuntimeError("429"), parada=True)
-        espera = {"ate": "2026-11-24T04:07", "motivo": "excesso de pedidos"}
-        lidas = []
-
-        def descrever(v):  # o portal bloqueia nesta leitura e a espera começa
-            lidas.append(v["id"])
-            f.espera = lambda: espera
-            raise RuntimeError("429")
-        f.descrever = descrever
-        self.usar_fonte(f)
-        gravar(vaga("a", descricao="", descricao_pendente=True))
-        self.uma("a")
-        self.assertEqual(lidas, ["a"])
-        self.assertEqual(self.fila.aguardando()["a"], {"motivo": "espera", "portal": "Falsa", "ate": "2026-11-24T04:07"})
-        self.assertEqual(self.pedidos_ia, [])
-
     def test_erro_e_vazia_falham_sem_ia(self):
         self.ia_falsa()
         self.usar_fonte(fonte_falsa(erro=RuntimeError("falhou")))
         gravar(vaga("a", descricao="", descricao_pendente=True), vaga("b", descricao="", descricao_pendente=True))
-        self.uma("a")
+        self.forcar(self.fila, "a")
         self.assertIn("não deu para ler a descrição no Falsa", self.fila.falhas_atuais()["a"]["motivo"])
         self.usar_fonte(fonte_falsa(texto=""))
-        self.uma("b")
+        self.forcar(self.fila, "b")
         self.assertIn("não está mais no Falsa", self.fila.falhas_atuais()["b"]["motivo"])
         self.assertEqual(self.pedidos_ia, [])
 
