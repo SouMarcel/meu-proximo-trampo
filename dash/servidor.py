@@ -1222,7 +1222,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "busca": buscador.BUSCA.resumo(),
                                     "verificando": analise.FILA.verificando(), "verificando_agora": analise.FILA.agora(),
                                     "aguardando": analise.FILA.aguardando(),
-                                    "falhas": analise.FILA.falhas_atuais()})
+                                    "falhas": analise.FILA.falhas_atuais(),
+                                    "etapas": analise.FILA.etapas()})
         if caminho == "/api/ia":
             return self._json(200, ia.estado_para_pagina(self._local(), analise.FILA.erro()))
         if caminho.startswith(("/api/contas", "/api/candidaturas")):
