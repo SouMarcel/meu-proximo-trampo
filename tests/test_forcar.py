@@ -251,6 +251,24 @@ class TestNoClique(Base):
             self.forcar(self.fila, "a")
         self.assertEqual((self.fonte.lidas, banco.obter("a")["aderencia"], self.fila.aguardando()), (["a"], 70, {}))
 
+    def test_etapa_do_cartao_em_cada_passo(self):
+        vistas = []
+        ler = self.fonte.descrever
+
+        def descrever(v):
+            vistas.append(self.fila.etapas()["a"])
+            return ler(v)
+        self.fonte.descrever = descrever
+        padrao = ia.responder.side_effect
+
+        def responder(pedido, **kw):
+            vistas.append(self.fila.etapas()["a"])
+            return padrao(pedido, **kw)
+        ia.responder.side_effect = responder
+        self.forcar(self.fila, "a")
+        self.assertEqual(vistas, ["Solicitando a descrição ao Falsa…", "Enviada à IA; aguardando a nota…"])
+        self.assertEqual(self.fila.etapas(), {})
+
     def test_recusa_pede_uma_vez_e_mostra_o_motivo(self):
         f = fonte_falsa(erro=RuntimeError("429"), parada=True,
                         espera={"ate": "2026-10-19T20:00", "motivo": "excesso de pedidos"})

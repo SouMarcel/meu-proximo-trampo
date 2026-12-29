@@ -366,6 +366,8 @@ class Fila:
         self._grupo: list[str] = []  # as forçadas prontas, que vão juntas no próximo pedido à IA (spec 062)
         self._aguardando: dict[str, dict] = {}  # id -> {motivo: busca|espera, plataforma, portal?, ate?}
         self._no_clique: dict[str, threading.Thread] = {}  # id -> a descrição sendo lida agora, fora da fila
+        self._portal_no_clique: dict[str, str] = {}  # id -> o portal do pedido do clique, para a etapa
+        self._etapa_ia = ""  # o que acontece com o grupo que está na IA
         self._dormir, self._relogio = dormir, relogio
         self._ultima_ia: float | None = None  # o último pedido da fila à IA
         self._ultima_leitura: dict[str, float] = {}  # plataforma -> a última leitura de descrição da fila
@@ -386,6 +388,17 @@ class Fila:
         """As vagas forçadas que ainda não voltaram da IA: o grupo e a que está sendo lida, depois a fila, na ordem."""
         with self._trava:
             return self._na_vez() + list(self._forcadas)
+
+    def etapas(self) -> dict[str, str]:
+        """O que acontece agora com cada vaga forçada, em uma frase para o cartão."""
+        with self._trava:
+            saida = {vid: "Descrição pronta; na fila da análise" for vid in self._forcadas}
+            if self._lendo:
+                saida[self._lendo] = "Preparando para a análise…"
+            saida.update({vid: self._etapa_ia or "Preparando para a análise…" for vid in self._grupo})
+            saida.update({vid: f"Solicitando a descrição ao {portal}…"
+                          for vid, portal in self._portal_no_clique.items()})
+            return saida
 
     def agora(self) -> str | None:
         """A vaga forçada em verificação agora: a que está sendo lida ou, no pedido à IA, a primeira do grupo."""
@@ -431,6 +444,7 @@ class Fila:
             with self._trava:
                 if vid not in self._no_clique:
                     self._no_clique[vid] = leitor
+                    self._portal_no_clique[vid] = v.get("plataforma") or "portal"
                     leitor.start()
             return True
         with self._trava:
@@ -460,6 +474,7 @@ class Fila:
         finally:
             with self._trava:
                 self._no_clique.pop(vid, None)
+                self._portal_no_clique.pop(vid, None)
                 if leu:
                     self._forcadas.append(vid)
                     self._acordar()
@@ -592,6 +607,8 @@ class Fila:
                 ids = [v["id"] for v in lote]
                 try:
                     for tentativa in (1, 2):  # nova tentativa: resposta sem JSON, provedor fora (spec 057)
+                        self._etapa_ia = ("Enviada à IA; aguardando a nota…" if tentativa == 1
+                                          else "A IA falhou; tentando de novo…")
                         self._pausar_ia()
                         try:
                             ok, problemas = analisar_lote(lote, sem & set(ids))
@@ -617,7 +634,7 @@ class Fila:
                                                  else "a IA não devolveu a nota desta vaga"))
         finally:
             with self._trava:
-                self._grupo = []
+                self._grupo, self._etapa_ia = [], ""
 
     def _verificar_uma(self, vid: str) -> None:
         """Uma vaga forçada sozinha: preparar e, pronta, a nota."""
