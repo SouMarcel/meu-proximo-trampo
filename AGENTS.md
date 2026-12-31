@@ -27,7 +27,7 @@ OpenCode e outros assistentes que leem `AGENTS.md`. Responda e escreva em portug
   `.env` (`<PORTAL>_PAUSA`, de 3 a 60 s; exemplos em `.env.exemplo`); o Forçar verificar pede a descrição na hora do
   clique, mesmo com o portal em espera (um pedido por clique, sem repetir; a recusa não reinicia a espera; spec 066,
   constituição VI, exceção só do clique da pessoa); os cliques são atendidos um de cada vez, o seguinte quando o anterior
-  termina (depois de uma recusa do portal, os que já esperavam na fila por ele não fazem pedido), com `FORCAR_PAUSA` (0 a 60 s, padrão 5) entre pedidos à IA (specs 056 e 062); a análise automática depois da busca vai lote
+  termina (por 5 minutos depois de uma recusa do portal, nenhum clique faz pedido a ele), com `FORCAR_PAUSA` (0 a 60 s, padrão 5) entre pedidos à IA (specs 056 e 062); a análise automática depois da busca vai lote
   a lote, com `ANALISE_PAUSA` (5 a 120 s, padrão 20), e no limite de uso (429) espera e diminui o lote (spec 062); a nota só sai com a descrição no computador; recusado o pedido
   do clique, a vaga mostra o motivo (spec 057). O JobGether entra só pela API que o
   portal oferece a assistentes de IA; os termos dele proíbem acesso automatizado, e ele vem ligado por padrão por

@@ -336,7 +336,7 @@ class TestNoClique(Base):
         self.terminar(solta)
         self.assertEqual((list(self.fila.falhas_atuais()), banco.obter("b")["aderencia"]), (["a"], 70))
 
-    def test_recusa_do_portal_dispensa_os_cliques_que_esperavam(self):  # spec 066, ajuste de 30/12
+    def test_recusa_segura_o_portal_por_alguns_minutos(self):  # spec 066, ajustes de 30 e 31/12
         outra = fonte_falsa()
         outra.NOME, outra.PLATAFORMA = "outra", "Outra"
         p = mock.patch.dict(vagas.FONTES, {"outra": outra})
@@ -345,6 +345,8 @@ class TestNoClique(Base):
         sem = {"descricao": "", "descricao_pendente": True}
         gravar(vaga("b", **sem), vaga("c", **sem), vaga("d"), vaga("e", plataforma="Outra", **sem))
         self.fonte.parada = lambda: True
+        agora = [0.0]
+        self.fila = analise.Fila(dormir=lambda s: None, relogio=lambda: agora[0])
         solta = self.segurar(RuntimeError("429"))
         for vid in "abcde":
             self.fila.forcar(vid)
@@ -354,7 +356,12 @@ class TestNoClique(Base):
         self.assertEqual(sorted(falhas), ["a", "b", "c"])
         self.assertIn("não foi pedida", falhas["b"]["motivo"])
         self.assertEqual([banco.obter(v)["aderencia"] for v in "de"], [70, 70])
-        self.forcar(self.fila, "b")  # clique novo: pede de novo
+        agora[0] = analise.ESPERA_RECUSA - 1
+        self.forcar(self.fila, "b")  # clique novo dentro da janela: sem pedido
+        self.assertEqual(self.fonte.lidas, ["a"])
+        self.assertIn("cole o texto", self.fila.falhas_atuais()["b"]["motivo"])
+        agora[0] = analise.ESPERA_RECUSA
+        self.forcar(self.fila, "b")  # passada a janela, pede de novo
         self.assertEqual(self.fonte.lidas, ["a", "b"])
 
     def test_primeiro_removido_e_falha_da_ia_liberam_o_seguinte(self):
