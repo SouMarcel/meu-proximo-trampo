@@ -207,8 +207,6 @@ export default function KanbanBoard({
 
   return (
     <div className="space-y-4">
-      {searchQuery.trim() && <TambemEm destinos={outrasTelas} />}
-
       {/* Filter and Control Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
@@ -348,6 +346,8 @@ export default function KanbanBoard({
           </div>
         </div>
       </div>
+
+      {searchQuery.trim() && <TambemEm destinos={outrasTelas} />}
 
       {ocultarExcluidas && excluidasOcultas > 0 && (
         <p className="text-[11px] text-slate-500 px-1">

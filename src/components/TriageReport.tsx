@@ -924,27 +924,6 @@ export default function TriageReport({
         </div>
       </div>
 
-      {searchQuery.trim() && (
-        <TambemEm
-          destinos={[
-            ...([["pendente", "Para decidir"], ["visitada", "Não seguidas"], ["fora", "Fora dos critérios"]] as const)
-              .filter(([k]) => k !== subTab)
-              .map(([k, rotulo]) => ({
-                rotulo,
-                n: vagas.filter(
-                  (v) =>
-                    v.triagem === k &&
-                    visivel(v) &&
-                    !(ocultarExcluidas && v.empresa_excluida) &&
-                    bateBusca(v, searchQuery, internacional),
-                ).length,
-                ir: () => setSubTab(k),
-              })),
-            ...outrasTelas,
-          ]}
-        />
-      )}
-
       {/* Filter and Sorting Options Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs space-y-3">
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
@@ -1008,6 +987,27 @@ export default function TriageReport({
             </div>
           )}
         </div>
+
+        {searchQuery.trim() && (
+          <TambemEm
+            destinos={[
+              ...([["pendente", "Para decidir"], ["visitada", "Não seguidas"], ["fora", "Fora dos critérios"]] as const)
+                .filter(([k]) => k !== subTab)
+                .map(([k, rotulo]) => ({
+                  rotulo,
+                  n: vagas.filter(
+                    (v) =>
+                      v.triagem === k &&
+                      visivel(v) &&
+                      !(ocultarExcluidas && v.empresa_excluida) &&
+                      bateBusca(v, searchQuery, internacional),
+                  ).length,
+                  ir: () => setSubTab(k),
+                })),
+              ...outrasTelas,
+            ]}
+          />
+        )}
 
         {/* Secondary filters row */}
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
