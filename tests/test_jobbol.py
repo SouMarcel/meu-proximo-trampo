@@ -102,6 +102,16 @@ class TestLeitura(SemRede):
             datas = [v["publicada_em"] for v in jobbol.ler_lista(LISTA)]
         self.assertEqual(datas[3], "2026-12-28")
 
+    def test_card_incompleto_nao_desloca_os_campos(self):
+        base = ('<article class="card-vaga" data-id-vaga="{n}"><h3 class="vaga-titulo">Analista</h3>'
+                '<div class="vaga-meta">{spans}</div><a href="/vaga/{n}-x">Vaga</a></article>')
+        casos = {1: ["Curitiba, PR", "30 de Dezembro"], 2: ["Presencial", "30 de Dezembro"],
+                 3: ["Curitiba, PR", "Remota"], 4: []}
+        pagina = "".join(base.format(n=n, spans="".join(f"<span>{t}</span>" for t in ts)) for n, ts in casos.items())
+        lidas = [(v["local"], v.get("modelo_trabalho"), v["publicada_em"]) for v in jobbol.ler_lista(pagina)]
+        self.assertEqual(lidas, [("Curitiba, PR", None, "2026-12-30"), ("", "presencial", "2026-12-30"),
+                                 ("Curitiba, PR", "remoto", None), ("", None, None)])
+
     def test_urls_das_consultas(self):
         pais = jobbol.url_lista(consulta('"analista de dados"'))
         cidade = jobbol.url_lista(consulta(cidade="Curitiba", estado="Paraná"))

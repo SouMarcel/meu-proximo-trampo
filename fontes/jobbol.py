@@ -152,6 +152,10 @@ _MESES = {"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junh
           "julho": 7, "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
 
 
+_MODELOS = {"presencial": "presencial", "hibrido": "hibrido", "hibrida": "hibrido",
+            "remoto": "remoto", "remota": "remoto"}
+
+
 def _data(texto: str) -> str | None:
     m = re.fullmatch(r"(\d{1,2}) de ([a-z]+)", _comum._norm(texto))
     if not m or m.group(2) not in _MESES:
@@ -175,18 +179,23 @@ def _ler_card(c: dict) -> dict | None:
     m = CAMINHO_VAGA.fullmatch(urlsplit(href).path)
     if not bruto_id.isdigit() or not m or m.group(1) != bruto_id:
         return None
-    local_bruto = " ".join(str((c.get("meta") or [""])[0]).split())
+    # cada texto é reconhecido pelo conteúdo, não pela posição: um card pode vir sem um deles
+    local_bruto, modelo, data = "", None, None
+    for texto in c.get("meta") or []:
+        chave = _comum._norm(texto)
+        if chave in _MODELOS:
+            modelo = _MODELOS[chave]
+        elif re.fullmatch(r"\d{1,2} de [a-z]+", chave):
+            data = _data(texto)
+        elif not local_bruto:
+            local_bruto = " ".join(str(texto).split())
     varias = bool(re.search(r"\s+e mais \d+ cidades?\s*$", local_bruto, re.I))
     local = re.sub(r"\s+e mais \d+ cidades?\s*$", "", local_bruto, flags=re.I).strip()
-    modelo_txt = _comum._norm((c.get("meta") or ["", "", ""])[1])
-    modelo = ("remoto" if modelo_txt in ("remoto", "remota") else
-              "hibrido" if modelo_txt in ("hibrido", "hibrida") else
-              "presencial" if modelo_txt == "presencial" else None)
     vaga = {
         "id": _comum.ident(NOME, bruto_id), "plataforma": PLATAFORMA,
         "titulo": " ".join(str(c.get("titulo") or "").split()),
         "empresa": " ".join(str(c.get("empresa") or "").split()) or "Empresa não informada",
-        "local": local or "", "remoto": modelo == "remoto", "publicada_em": _data((c.get("meta") or ["", "", ""])[2]),
+        "local": local, "remoto": modelo == "remoto", "publicada_em": data,
         "url": urljoin(SITE, urlsplit(href)._replace(query="", fragment="").geturl()),
         "url_candidatura": None, "salario": None, "tipo": None, "descricao": "",
         "_varias_cidades": varias,
