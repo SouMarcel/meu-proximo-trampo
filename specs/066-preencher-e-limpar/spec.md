@@ -229,3 +229,9 @@ fica só o necessário para não voltar numa busca. Com confirmação, porque n�
 Pedido da pessoa: o segundo clique em Forçar verificar não roda junto; começa quando a verificação anterior termina
 (nota, falha ou aguardando), e o cartão avisa que está na fila. O primeiro continua saindo na hora. Com isso, cada
 clique é um pedido próprio à IA; o grupo de até 3 (spec 062) vale para as vagas que voltam de aguardando.
+
+## Ajuste de 30/12: recusa dispensa a fila
+
+Pedido da pessoa: depois de uma recusa do portal, os cliques que já esperavam na fila por descrição dele não fazem
+pedido; a vaga mostra que não foi pedida e oferece colar a descrição. Vaga com descrição ou de outro portal segue
+normal, e um clique novo, depois da recusa, pede de novo.
