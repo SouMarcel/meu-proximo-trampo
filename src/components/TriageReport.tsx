@@ -30,6 +30,8 @@ import { ScreenPreferencesService, type AreaRelatorio } from "../services/storag
 import { SeloIntegridade } from "./Integridade"
 import EtiquetasPortais from "./EtiquetasPortais"
 import { CONTRATACAO } from "../utils/rotulos"
+import { bateBusca } from "../utils/busca"
+import { TambemEm, type Destino } from "./TambemEm"
 import { ordenar, ORDENS_VAGAS } from "../utils/ordenacao"
 import {
   paisDe,
@@ -67,6 +69,9 @@ interface TriageReportProps {
   onAbrirFiltrosInternacional?: () => void
   onAbrirProntidao?: () => void
   onLixeiraVaga?: (id: string) => Promise<void>
+  busca: string
+  onBusca: (texto: string) => void
+  outrasTelas: Destino[]
 }
 
 type Moeda = "todas" | "usd" | "eur"
@@ -229,6 +234,9 @@ export default function TriageReport({
   area = "nacional",
   onAbrirFiltrosInternacional,
   onAbrirProntidao,
+  busca: searchQuery,
+  onBusca: setSearchQuery,
+  outrasTelas,
 }: TriageReportProps) {
   const { podeGravar } = useFerramenta()
   const internacional = area === "internacional"
@@ -245,7 +253,6 @@ export default function TriageReport({
       setVerificandoMap((prev) => ({ ...prev, [id]: false }))
     }
   }
-  const [searchQuery, setSearchQuery] = useState("")
   // cada área guarda a sua ordem e os seus filtros (spec 044); o que não vale volta ao padrão
   const prefs = useMemo(() => ScreenPreferencesService.getTriagePreferences(area), [area])
   const [ordem, setOrdem] = useState<OrdemFiltro>(
@@ -315,19 +322,8 @@ export default function TriageReport({
   const daTriagem = useMemo(() => (soAnalisadas ? naAba.filter(temNota) : naAba), [naAba, soAnalisadas])
   const ocultas = naAba.length - daTriagem.length
   const lista = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
     const filtradas = daTriagem.filter((v) => {
-      if (q) {
-        const achou =
-          v.titulo.toLowerCase().includes(q) ||
-          v.empresa.toLowerCase().includes(q) ||
-          Boolean(v.descricao?.toLowerCase().includes(q)) ||
-          Boolean(v.termos?.some((t) => t.toLowerCase().includes(q))) ||
-          // na Internacional, também o local e o país, como na aba antiga (spec 044)
-          (internacional &&
-            ((v.local || "").toLowerCase().includes(q) || paisDe(v).toLowerCase().includes(q)))
-        if (!achou) return false
-      }
+      if (!bateBusca(v, searchQuery, internacional)) return false
       // moeda e visto não dependem da análise: valem também para a vaga sem nota (spec 044)
       if (!naMoeda(v, moeda)) return false
       if (visto && !temVisto(v)) return false
@@ -927,6 +923,27 @@ export default function TriageReport({
           </button>
         </div>
       </div>
+
+      {searchQuery.trim() && (
+        <TambemEm
+          destinos={[
+            ...([["pendente", "Para decidir"], ["visitada", "Não seguidas"], ["fora", "Fora dos critérios"]] as const)
+              .filter(([k]) => k !== subTab)
+              .map(([k, rotulo]) => ({
+                rotulo,
+                n: vagas.filter(
+                  (v) =>
+                    v.triagem === k &&
+                    visivel(v) &&
+                    !(ocultarExcluidas && v.empresa_excluida) &&
+                    bateBusca(v, searchQuery, internacional),
+                ).length,
+                ir: () => setSubTab(k),
+              })),
+            ...outrasTelas,
+          ]}
+        />
+      )}
 
       {/* Filter and Sorting Options Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs space-y-3">

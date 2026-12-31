@@ -33,7 +33,13 @@ import {
   temNota,
 } from "../utils/formatters"
 
+import { bateBusca } from "../utils/busca"
+import { TambemEm, type Destino } from "./TambemEm"
+
 interface KanbanBoardProps {
+  busca: string
+  onBusca: (texto: string) => void
+  outrasTelas: Destino[]
   vagas: Vaga[]
   ocultarExcluidas: boolean
   onOcultarExcluidas: (sim: boolean) => void
@@ -115,8 +121,10 @@ export default function KanbanBoard({
   onUpdateVaga,
   onPreparar,
   onAviso,
+  busca: searchQuery,
+  onBusca: setSearchQuery,
+  outrasTelas,
 }: KanbanBoardProps) {
-  const [searchQuery, setSearchQuery] = useState("")
   const [filterPlataforma, setFilterPlataforma] = useState<string>("")
   const [filterArea, setFilterArea] = useState<string>("")
   const [filterModo, setFilterModo] = useState<string>("")
@@ -152,13 +160,7 @@ export default function KanbanBoard({
   const pipelineVagas = useMemo(() => {
     const base = ocultarExcluidas ? noQuadroVagas.filter((v) => !v.empresa_excluida) : noQuadroVagas
     const filtradas = base.filter((v) => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase()
-        const matchTitulo = v.titulo.toLowerCase().includes(q)
-        const matchEmpresa = v.empresa.toLowerCase().includes(q)
-        const matchDesc = v.descricao?.toLowerCase().includes(q)
-        if (!matchTitulo && !matchEmpresa && !matchDesc) return false
-      }
+      if (!bateBusca(v, searchQuery)) return false
       if (filterPlataforma) {
         const plats = [v.plataforma, ...(v.outras_plataformas || [])]
         if (!plats.includes(filterPlataforma)) {
@@ -205,6 +207,8 @@ export default function KanbanBoard({
 
   return (
     <div className="space-y-4">
+      {searchQuery.trim() && <TambemEm destinos={outrasTelas} />}
+
       {/* Filter and Control Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">

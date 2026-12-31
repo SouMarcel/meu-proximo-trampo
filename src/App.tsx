@@ -13,7 +13,8 @@ import * as vagasApi from "./services/api/vagas"
 import * as buscaApi from "./services/api/busca"
 import * as configApi from "./services/api/config"
 import { ScreenPreferencesService } from "./services/storage"
-import { areaDe, noRelatorio, noQuadro, hoje, horaDe } from "./utils/formatters"
+import { areaDe, noRelatorio, noQuadro, hoje, horaDe, listaDaArea } from "./utils/formatters"
+import { bateBusca } from "./utils/busca"
 import { naFila } from "./utils/filaVaga"
 import { useConsulta } from "./hooks/useConsulta"
 import { FerramentaProvider, useFerramenta, motivoSemGravar } from "./contexto/Ferramenta"
@@ -238,6 +239,7 @@ function Pagina({
 
   // ---------- telas ----------
 
+  const [busca, setBusca] = useState("")
   const vagasRelatorio = useMemo(
     () => vagas.filter((v) => noRelatorio(v) && areaDe(v) === "nacional"),
     [vagas],
@@ -246,6 +248,25 @@ function Pagina({
     () => vagas.filter((v) => noRelatorio(v) && areaDe(v) === "internacional"),
     [vagas],
   )
+  /** Quantas vagas a pesquisa acha nas outras telas, para o "Também em". */
+  const outrasTelas = (atual: ActiveTab) => {
+    if (!busca.trim()) return []
+    const telas = [
+      { tab: "relatorio", rotulo: listaDaArea("nacional"), lista: vagasRelatorio.filter((v) => v.triagem !== "seguir") },
+      { tab: "internacional", rotulo: listaDaArea("internacional"), lista: vagasInternacional.filter((v) => v.triagem !== "seguir") },
+      { tab: "quadro", rotulo: "Aplicações", lista: vagas.filter(noQuadro) },
+    ] as const
+    return telas
+      .filter((t) => t.tab !== atual)
+      .map((t) => ({
+        rotulo: t.rotulo,
+        n: t.lista.filter(
+          (v) => !(ocultarExcluidas && v.empresa_excluida) && bateBusca(v, busca, t.tab === "internacional"),
+        ).length,
+        ir: () => handleTabChange(t.tab),
+      }))
+  }
+
   const counts = useMemo(() => {
     return {
       quadro: vagas.filter(noQuadro).length,
@@ -521,6 +542,9 @@ function Pagina({
         {activeTab === "quadro" && (
           <KanbanBoard
             vagas={vagas}
+            busca={busca}
+            onBusca={setBusca}
+            outrasTelas={outrasTelas("quadro")}
             ocultarExcluidas={ocultarExcluidas}
             onOcultarExcluidas={mudarOcultarExcluidas}
             onSelectVaga={(v) => setDetalheId(v.id)}
@@ -558,6 +582,9 @@ function Pagina({
             )}
             <TriageReport
               vagas={vagasRelatorio}
+              busca={busca}
+              onBusca={setBusca}
+              outrasTelas={outrasTelas("relatorio")}
               versao={versaoInfo}
               semIA={semIA}
               ocultarExcluidas={ocultarExcluidas}
@@ -590,6 +617,9 @@ function Pagina({
             <TriageReport
               area="internacional"
               vagas={vagasInternacional}
+              busca={busca}
+              onBusca={setBusca}
+              outrasTelas={outrasTelas("internacional")}
               versao={versaoInfo}
               semIA={semIA}
               ocultarExcluidas={ocultarExcluidas}
