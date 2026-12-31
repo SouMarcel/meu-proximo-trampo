@@ -65,10 +65,11 @@ fonte (ex.: "gupy-12345") para não colidir com outros portais.
 Para adicionar um portal: crie fontes/<nome>.py seguindo esse contrato e registre
 abaixo em FONTES.
 """
-from . import (ats, ey, fullstack, getonboard, gupy, himalayas, indeed, infojobs, jobgether, jobicy, linkedin,
+from . import (ats, ey, fullstack, getonboard, gupy, himalayas, indeed, infojobs, jobbol, jobgether, jobicy, linkedin,
                mygreenhouse, nerdin, remoteok, remotive, startupjobs, vagascom, weworkremotely)
 
 FONTES = {indeed.NOME: indeed, gupy.NOME: gupy, nerdin.NOME: nerdin, infojobs.NOME: infojobs, vagascom.NOME: vagascom,
+          jobbol.NOME: jobbol,
           ey.NOME: ey, linkedin.NOME: linkedin, startupjobs.NOME: startupjobs, jobgether.NOME: jobgether,
           fullstack.NOME: fullstack,
           # portal com login (spec 041): só na busca da página, ligado em "Portais com login"

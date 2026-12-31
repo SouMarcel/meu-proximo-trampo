@@ -1,6 +1,6 @@
 ---
 name: buscar-vagas
-description: Busca vagas de emprego (Indeed, Gupy, InfoJobs, Vagas.com, Nerdin, JobGether e as empresas acompanhadas, como a EY; LinkedIn, startup.jobs e FullStack se estiverem ligados; o MyGreenhouse Jobs, portal com login, só pela página), dá nota de aderência de cada vaga ao perfil de carreira do usuário e grava as vagas no dashboard local (abas Vagas Nacionais e Vagas Internacionais), onde o usuário decide se segue ou não com cada vaga. Também analisa vagas adicionadas à mão no dashboard, ajuda a montar o perfil e a configuração no primeiro uso, abre o dashboard e responde sobre o andamento das candidaturas. Use sempre que o usuário pedir para procurar, buscar ou atualizar vagas, empregos ou oportunidades, perguntar "tem vaga nova?", pedir a busca num desses portais, pedir para abrir o dashboard, analisar as vagas que adicionou nele ou as vagas das listas, ou perguntar em que pé estão as candidaturas (entrevistas, aplicações, propostas) ou o que as vagas pedem (habilidades mais pedidas, certificações, tempo de experiência), mesmo sem citar o portal nem o dashboard. Perguntas pontuais só sobre a Gupy (vagas de uma empresa, vagas PCD, salário de uma vaga) são com a skill consultar-gupy.
+description: Busca vagas de emprego (Indeed, Gupy, InfoJobs, Vagas.com, Nerdin, JobGether e as empresas acompanhadas, como a EY; LinkedIn, startup.jobs, FullStack e Jobbol se estiverem ligados; o MyGreenhouse Jobs, portal com login, só pela página), dá nota de aderência de cada vaga ao perfil de carreira do usuário e grava as vagas no dashboard local (abas Vagas Nacionais e Vagas Internacionais), onde o usuário decide se segue ou não com cada vaga. Também analisa vagas adicionadas à mão no dashboard, ajuda a montar o perfil e a configuração no primeiro uso, abre o dashboard e responde sobre o andamento das candidaturas. Use sempre que o usuário pedir para procurar, buscar ou atualizar vagas, empregos ou oportunidades, perguntar "tem vaga nova?", pedir a busca num desses portais, pedir para abrir o dashboard, analisar as vagas que adicionou nele ou as vagas das listas, ou perguntar em que pé estão as candidaturas (entrevistas, aplicações, propostas) ou o que as vagas pedem (habilidades mais pedidas, certificações, tempo de experiência), mesmo sem citar o portal nem o dashboard. Perguntas pontuais só sobre a Gupy (vagas de uma empresa, vagas PCD, salário de uma vaga) são com a skill consultar-gupy.
 ---
 
 # Buscar vagas
@@ -32,7 +32,7 @@ volta nas próximas buscas.
 - O arquivo de perfil apontado em `config.json` (padrão `perfil.md`): a única fonte
   sobre o usuário. Não complete lacunas com suposições.
 - `vagas.py`: `buscar`, `ver` e `gravar`. As buscas de cada portal ficam em `fontes/`
-  (`indeed.py`, `gupy.py`, `nerdin.py`, `infojobs.py`, `vagascom.py`, `ey.py`, `linkedin.py`, `startupjobs.py`,
+  (`indeed.py`, `gupy.py`, `nerdin.py`, `infojobs.py`, `vagascom.py`, `jobbol.py`, `ey.py`, `linkedin.py`, `startupjobs.py`,
   `jobgether.py`, `fullstack.py`, `mygreenhouse.py`); os
   portais usados vêm de `fontes` no `config.json`, que a pessoa escolhe no painel Filtros da busca → aba Portais
   (sem a chave, valem `indeed`, `gupy`, `nerdin`, `infojobs`, `vagascom` e `jobgether`; o `linkedin`, o
@@ -86,7 +86,7 @@ servidor; ele só serve para ver e mexer nas vagas e em Aplicações.
    `--incluir-presencial`; "só na Gupy" → `--fontes gupy`; "procura também no
    startup.jobs" → `--fontes indeed gupy nerdin startupjobs`; "inclui o LinkedIn" →
    `--fontes indeed gupy nerdin linkedin`; "só vagas de TI da Nerdin" → `--fontes nerdin`; "só no InfoJobs" →
-   `--fontes infojobs`; "só no Vagas.com" → `--fontes vagascom`; "só no JobGether" → `--fontes jobgether`; "só na
+   `--fontes infojobs`; "só no Vagas.com" → `--fontes vagascom`; "só no Jobbol" → `--fontes jobbol`; "só no JobGether" → `--fontes jobgether`; "só na
    FullStack" → `--fontes fullstack`. Pedido
    pontual não altera
    o `config.json`; para mudar o padrão, sugira o painel Filtros da busca (ou edite o
@@ -325,6 +325,9 @@ máximo 30 descrições da Nerdin são lidas (as outras ficam com **descrição 
 LinkedIn). Se ela recusar ou limitar as consultas, fica de fora até o fim da busca, sem nova
 tentativa, e os outros portais seguem; não tente contornar.
 
+O Jobbol (vagas de todas as áreas no Brasil; termos proíbem bots; desligado por padrão) traz só as 20 vagas mais
+recentes de cada consulta (`fontes/jobbol.py`, spec 067).
+
 O InfoJobs e o Vagas.com (vagas de todas as áreas no Brasil, muitas presenciais) são consultados pela
 busca pública de cada site (`fontes/infojobs.py`, `fontes/vagascom.py`), sem login nem cookies:
 - pausa sorteada de 3 a 7 segundos entre os pedidos;
@@ -381,7 +384,7 @@ outras empresas dele ficam para a próxima busca. Para a pessoa acompanhar uma e
 Adicionar Vaga ou no detalhe de uma vaga com candidatura num desses sistemas) ou o painel Filtros da busca; não grave
 a lista por conta própria. O Greenhouse não tem busca pública entre empresas (exige login).
 
-**Pausa por portal:** `LINKEDIN_PAUSA`, `NERDIN_PAUSA`, `INFOJOBS_PAUSA`, `VAGASCOM_PAUSA`, `EY_PAUSA`,
+**Pausa por portal:** `LINKEDIN_PAUSA`, `NERDIN_PAUSA`, `INFOJOBS_PAUSA`, `VAGASCOM_PAUSA`, `JOBBOL_PAUSA`, `EY_PAUSA`,
 `FULLSTACK_PAUSA` e `JOBGETHER_PAUSA`
 no `.env` (de 3 a 60 segundos; a do JobGether, de 2 a 60; o `.env.exemplo` traz uma linha comentada para cada
 uma, com o padrão e o mínimo). Sugira aumentar só a do portal que estiver bloqueando e deixe a pessoa editar o arquivo.

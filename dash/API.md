@@ -79,7 +79,7 @@ Fontes: banco.py:498-604, vagas.py:719-739, kit.py.
 |---|---|---|
 | `id` | string | `^[A-Za-z0-9_.:-]{1,64}$`; vaga manual começa com `m-`, post do LinkedIn com `lip-` |
 | `origem` | `"busca"` \| `"link"` \| `"manual"` | busca automática; adicionada pelo link ou com "Vagas Nacionais (decidir depois)" ou "Vagas Internacionais (decidir depois)"; adicionada direto em Aplicações |
-| `plataforma` | string | uma de: Indeed, LinkedIn, Gupy, InHire, Catho, Startup Jobs, Nerdin, InfoJobs, Vagas.com, EY, JobGether, FullStack, Remotive, Himalayas, RemoteOK, Jobicy, We Work Remotely, Get on Board, Greenhouse, Lever, Ashby, Outra |
+| `plataforma` | string | uma de: Indeed, LinkedIn, Gupy, InHire, Catho, Startup Jobs, Nerdin, InfoJobs, Vagas.com, Jobbol, EY, JobGether, FullStack, Remotive, Himalayas, RemoteOK, Jobicy, We Work Remotely, Get on Board, Greenhouse, Lever, Ashby, Outra |
 | `outras_plataformas` | string[] | outros portais onde o mesmo anúncio apareceu |
 | `formato` | `"post"` | vaga tirada de um post ou texto colado (etiqueta "Post") |
 | `busca_id`, `termos`, `grupos` | string, string[], string[] | busca que achou a vaga e os cargos/grupos que a acharam (`grupos` tipo `remoto`, `internacional:<país>`) |
@@ -425,7 +425,7 @@ cargos; o front mostra o aviso de primeira vez).
   frases_restricao, frases_positivas}, empresas: [{sistema, id, nome, url}] (até 50; nas duas áreas, spec 031),
   idiomas_aceitos, janela_horas,
   tipos_emprego, senioridades, moedas_aceitas, empresas_excluir, fontes: string[] (indeed, gupy, nerdin, infojobs,
-  vagascom, linkedin,
+  vagascom, jobbol, linkedin,
   startupjobs, jobgether, fullstack e o portal com login mygreenhouse)}` (filtros.py:231-273). O `PUT` recusa a lista
   só com portal com login ("marque pelo menos um portal" conta só os de busca pública).
 - `opcoes`: `{paises, modelos, tipos_emprego, senioridades, moedas, moeda_do_pais, janelas (chaves "24","72","168",

@@ -656,7 +656,7 @@ funcionar, abra uma issue.
 | Campo | O que é |
 |---|---|
 | `perfil` | Arquivo do seu perfil de carreira (usado pela IA; montado nos primeiros passos). Padrão: `perfil.md` |
-| `fontes` | Portais onde buscar: `indeed`, `gupy`, `nerdin`, `infojobs`, `vagascom`, `linkedin`, `startupjobs`, `jobgether` e `fullstack` (padrão, quando o campo não existe: `indeed`, `gupy`, `nerdin`, `infojobs`, `vagascom` e `jobgether`). A `nerdin` traz só vagas de tecnologia no Brasil: quem procura em outra área pode desligá-la no painel. O `infojobs` e o `vagascom` trazem vagas de todas as áreas, muitas presenciais; veja os Avisos. O `startupjobs` traz vagas de startups, a maior parte de fora do Brasil e muitas remotas; veja os Avisos. O `jobgether` traz vagas remotas de empresas do mundo todo, em inglês; os termos do JobGether proíbem acesso automatizado, e ele vem ligado por decisão registrada na spec 030: desligue no painel se não concordar (veja os Avisos). A EY saiu desta lista: é uma empresa acompanhada (spec 042), e quem a tinha ligada passa a tê-la em `empresas`. A `fullstack` traz vagas remotas de tecnologia para a América Latina, em inglês; os termos da FullStack proíbem acesso automatizado, e ela vem desligada: ligue no painel se concordar (veja os Avisos). O `mygreenhouse` é um portal com login (MyGreenhouse Jobs): roda só no botão Buscar da página, conectado na seção "Portais com login" do painel, e vem desligado (veja os Avisos) |
+| `fontes` | Portais onde buscar: `indeed`, `gupy`, `nerdin`, `infojobs`, `vagascom`, `linkedin`, `startupjobs`, `jobgether`, `fullstack` e `jobbol` (padrão, quando o campo não existe: `indeed`, `gupy`, `nerdin`, `infojobs`, `vagascom` e `jobgether`). A `nerdin` traz só vagas de tecnologia no Brasil: quem procura em outra área pode desligá-la no painel. O `infojobs` e o `vagascom` trazem vagas de todas as áreas, muitas presenciais; veja os Avisos. O `startupjobs` traz vagas de startups, a maior parte de fora do Brasil e muitas remotas; veja os Avisos. O `jobgether` traz vagas remotas de empresas do mundo todo, em inglês; os termos do JobGether proíbem acesso automatizado, e ele vem ligado por decisão registrada na spec 030: desligue no painel se não concordar (veja os Avisos). O `jobbol` traz vagas de todas as áreas no Brasil, só as 20 mais recentes de cada consulta; os termos do Jobbol proíbem acesso automatizado, e ele vem desligado (veja os Avisos). A EY saiu desta lista: é uma empresa acompanhada (spec 042), e quem a tinha ligada passa a tê-la em `empresas`. A `fullstack` traz vagas remotas de tecnologia para a América Latina, em inglês; os termos da FullStack proíbem acesso automatizado, e ela vem desligada: ligue no painel se concordar (veja os Avisos). O `mygreenhouse` é um portal com login (MyGreenhouse Jobs): roda só no botão Buscar da página, conectado na seção "Portais com login" do painel, e vem desligado (veja os Avisos) |
 | `termos` | Cargos ou palavras-chave. Entre aspas (`"\"product owner\""`) busca a frase exata, o que corta muito ruído |
 | `localidade` | `pais` (nome em português, ex.: `Brasil`), `estado`, `cidade` e `raio_km`. Cidade e raio valem para híbrido e presencial; o Indeed não busca por estado inteiro, e a Gupy busca só na cidade, sem raio |
 | `modelos` | `remoto`, `hibrido`, `presencial` (`true`/`false`). Remoto no país inteiro; híbrido e presencial só na cidade |
@@ -870,6 +870,11 @@ Para instalar à mão, no Claude Code:
     chat perguntam antes de buscar só com os outros portais.
 
   A candidatura é sempre no próprio InfoJobs.
+- A busca no Jobbol (`jobbol.com.br`, vagas de todas as áreas no Brasil) lê a busca pública do site, sem login e
+  identificada como a própria ferramenta. **Os termos de uso do Jobbol proíbem bots, scripts e extensões**, e não há
+  API oficial: ele vem desligado, e ligar é uma decisão sua. O `robots.txt` do site bloqueia o caminho da paginação,
+  então só as 20 vagas mais recentes de cada consulta são lidas. Pausa de 5 a 10 s (`JOBBOL_PAUSA`) e espera depois de
+  um bloqueio (`JOBBOL_ESPERA`). A candidatura assistida fica bloqueada no Jobbol.
 - A busca no Vagas.com (`vagas.com.br`, vagas de todas as áreas no Brasil) é uma consulta não oficial
   à busca pública do site, sem login e sem cookies:
   - a lista de cada cargo é lida uma vez por busca, das vagas mais novas para as mais antigas (até 3
@@ -942,13 +947,13 @@ Para instalar à mão, no Claude Code:
     deixam o portal de fora só daquela busca, com aviso.
 - **Pausa por portal:** cada portal que lê páginas (LinkedIn, Nerdin, InfoJobs, Vagas.com, FullStack, MyGreenhouse
   Jobs e o site da EY, nas empresas acompanhadas) tem a sua pausa, ajustável no arquivo `.env` da raiz com `<PORTAL>_PAUSA=N` (`LINKEDIN_PAUSA`, `NERDIN_PAUSA`,
-  `INFOJOBS_PAUSA`, `VAGASCOM_PAUSA`, `EY_PAUSA`, `FULLSTACK_PAUSA`, `MYGREENHOUSE_PAUSA`), em segundos, de 3 a 60. O `.env.exemplo` traz uma linha comentada
+  `INFOJOBS_PAUSA`, `VAGASCOM_PAUSA`, `EY_PAUSA`, `FULLSTACK_PAUSA`, `MYGREENHOUSE_PAUSA`, `JOBBOL_PAUSA`), em segundos, de 3 a 60. O `.env.exemplo` traz uma linha comentada
   para cada um, com o padrão e o mínimo: copie a linha e tire o `#` do começo. O JobGether, que usa a API
   oficial, tem `JOBGETHER_PAUSA`, de 2 a 60 (padrão 2). Aumente só a do portal
   que estiver bloqueando; vale a partir da busca seguinte, e o começo da busca mostra a pausa em uso.
 - **Espera por portal:** depois de um bloqueio, o portal fica de fora das buscas por um tempo, ajustável no `.env`
   com `<PORTAL>_ESPERA=N` em minutos, de 60 a 2880 (padrão 360, 6 horas): `LINKEDIN_ESPERA`, `INFOJOBS_ESPERA`,
-  `VAGASCOM_ESPERA`, `JOBGETHER_ESPERA`, `FULLSTACK_ESPERA` e `MYGREENHOUSE_ESPERA`. Fora da faixa, vale o limite mais
+  `VAGASCOM_ESPERA`, `JOBGETHER_ESPERA`, `FULLSTACK_ESPERA`, `MYGREENHOUSE_ESPERA` e `JOBBOL_ESPERA`. Fora da faixa, vale o limite mais
   próximo. Mudar o valor vale na hora, inclusive para a espera que já está correndo.
 - **Pausas da IA:** o Forçar verificar manda até 3 vagas por pedido à IA, com `FORCAR_PAUSA` (0 a 60 s, padrão 5)
   entre pedidos; a análise automática depois da busca manda lotes com `ANALISE_PAUSA` (5 a 120 s, padrão 20) entre

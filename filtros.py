@@ -123,7 +123,7 @@ FONTES_INT = {"remotive": "Remotive", "himalayas": "Himalayas", "remoteok": "Rem
               "weworkremotely": "We Work Remotely", "getonboard": "Get on Board"}
 GLOBAL = "internacional:global"
 # Portais da busca (config.json -> "fontes"), ligados no painel "Filtros da busca"; precisa = o que o portal exige
-FONTES_NAC = {"indeed": "Indeed", "gupy": "Gupy", "nerdin": "Nerdin", "infojobs": "InfoJobs", "vagascom": "Vagas.com",
+FONTES_NAC = {"indeed": "Indeed", "gupy": "Gupy", "nerdin": "Nerdin", "infojobs": "InfoJobs", "vagascom": "Vagas.com", "jobbol": "Jobbol",
               "linkedin": "LinkedIn", "startupjobs": "startup.jobs", "jobgether": "JobGether", "fullstack": "FullStack"}
 FONTES_PADRAO = ["indeed", "gupy", "nerdin", "infojobs", "vagascom", "jobgether"]
 # a EY era portal até a spec 042 (ligada por padrão): quem a tinha passa a tê-la em empresas acompanhadas

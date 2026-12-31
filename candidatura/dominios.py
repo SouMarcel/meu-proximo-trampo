@@ -33,6 +33,7 @@ BLOQUEADOS = {
     "indeed.com": "os termos do Indeed proíbem automação na candidatura",
     "indeed.com.br": "os termos do Indeed proíbem automação na candidatura",
     "jobgether.com": "os termos do JobGether proíbem acesso automatizado",
+    "jobbol.com.br": "os termos do Jobbol proíbem bots, scripts e extensões na plataforma",
 }
 HOST_VALIDO = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 MAX_LIBERADOS = 200

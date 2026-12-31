@@ -46,7 +46,7 @@ VAZIOS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "m
 BLOCOS = {"p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article"}
 SEM_TEXTO = {"script", "style", "noscript", "template"}  # nunca é texto da vaga
 # nomes que a plataforma de um link pode ter no banco (os outros portais e ATS conhecidos ficam como "Outra")
-PLATAFORMAS_LINK = {"Indeed", "LinkedIn", "Gupy", "InHire", "Catho", "Startup Jobs", "Nerdin", "InfoJobs", "Vagas.com",
+PLATAFORMAS_LINK = {"Indeed", "LinkedIn", "Gupy", "InHire", "Catho", "Startup Jobs", "Nerdin", "InfoJobs", "Vagas.com", "Jobbol",
                     "EY", "JobGether", "FullStack", "Remotive", "Himalayas", "RemoteOK", "Jobicy", "We Work Remotely", "Get on Board",
                     "Greenhouse", "Lever", "Ashby"}
 
@@ -403,10 +403,11 @@ def _id_ey(url: str) -> str | None:
 
 
 def _portal_paginas(plat: str):
-    """A fonte de um portal que lê páginas e tem espera (InfoJobs, Vagas.com; spec 026); None para os outros."""
-    from . import infojobs, vagascom  # importam este módulo
+    """A fonte de um portal que lê páginas e tem espera (InfoJobs, Vagas.com, Jobbol; spec 026); None para os outros."""
+    from . import infojobs, jobbol, vagascom  # importam este módulo
 
-    return {infojobs.PLATAFORMA: infojobs, vagascom.PLATAFORMA: vagascom}.get(plat)
+    return {infojobs.PLATAFORMA: infojobs, vagascom.PLATAFORMA: vagascom,
+            jobbol.PLATAFORMA: jobbol}.get(plat)
 
 
 def _ler_portal_paginas(fonte, url: str) -> dict:
@@ -416,7 +417,8 @@ def _ler_portal_paginas(fonte, url: str) -> dict:
     if e:
         raise LinkErro(f"o {fonte.PLATAFORMA} está em espera até {_comum.ate_quando(e['ate'])} ({e['motivo']}); "
                        "tente depois ou preencha os dados à mão")
-    pagina = _baixar(url)
+    agente = getattr(fonte, "AGENTE", None)  # quem não quer passar por navegador (Jobbol, spec 067)
+    pagina = _baixar(url, cabecalhos={"User-Agent": agente}) if agente else _baixar(url)
     try:
         vaga = extrair_jobposting(pagina, fonte.PLATAFORMA)
     except LinkErro:

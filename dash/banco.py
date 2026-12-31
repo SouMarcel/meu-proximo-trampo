@@ -45,7 +45,7 @@ MANTER_BACKUPS = 10
 ETAPAS = ("salva", "aplicada", "entrevista", "proposta", "encerrada")
 TRIAGENS = ("pendente", "seguir", "visitada", "fora")  # fora = furou os filtros da busca
 RESULTADOS = ("nao_aprovado", "desisti", "cancelada", "sem_resposta", "contratado")  # sem_resposta: spec 054
-PLATAFORMAS = ("Indeed", "LinkedIn", "Gupy", "InHire", "Catho", "Startup Jobs", "Nerdin", "InfoJobs", "Vagas.com",
+PLATAFORMAS = ("Indeed", "LinkedIn", "Gupy", "InHire", "Catho", "Startup Jobs", "Nerdin", "InfoJobs", "Vagas.com", "Jobbol",
                "EY", "JobGether", "FullStack", "MyGreenhouse", "Teamtailor", "Site da empresa",
                "Remotive", "Himalayas", "RemoteOK", "Jobicy", "We Work Remotely", "Get on Board", "Greenhouse", "Lever",
                "Ashby", "Outra")
