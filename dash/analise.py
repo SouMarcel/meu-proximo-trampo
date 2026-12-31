@@ -491,6 +491,7 @@ class Fila:
                 quando = f"; espera até {_comum().ate_quando(espera['ate'])}" if espera else ""
                 self._falhar(vid, f"o {portal} recusou o pedido agora{quando}. Tente de novo depois ou cole o texto "
                                   "em Colar a descrição")
+                self._dispensar_cliques(plataforma, portal)
             elif motivo == "vazia":
                 self._falhar(vid, f"o anúncio não está mais no {portal} (a descrição veio vazia)")
             elif motivo not in (None, "sem_vaga"):
@@ -507,6 +508,20 @@ class Fila:
                     self._acordar()
             if not leu:
                 self._soltar(vid)
+
+    def _dispensar_cliques(self, plataforma, portal: str) -> None:
+        """Depois de uma recusa, os cliques que já esperavam na fila e pediriam descrição ao mesmo portal saem sem
+        fazer pedido (spec 066). Um clique novo, depois disso, pede de novo."""
+        with self._trava:
+            fila = list(self._cliques)
+        for vid in fila:
+            v = banco.obter(vid)
+            if not (v and v.get("plataforma") == plataforma and (v.get("descricao_pendente") or not v.get("descricao"))):
+                continue
+            with self._trava:
+                self._cliques.remove(vid)
+            self._falhar(vid, f"o {portal} recusou o pedido anterior da fila, e por isso esta vaga não foi pedida. "
+                              "Clique de novo depois ou cole o texto em Colar a descrição")
 
     def falhas_atuais(self) -> dict[str, dict]:
         with self._trava:

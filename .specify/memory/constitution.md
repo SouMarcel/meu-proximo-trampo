@@ -1,4 +1,7 @@
 <!--
+Emenda 5.8.1 → 5.8.2 (2026-12-30, PATCH): no princípio VI, depois de uma recusa do portal, os cliques em Forçar
+verificar que já esperavam na fila não fazem pedido a ele (decisão do usuário).
+
 Emenda 5.8.0 → 5.8.1 (2026-12-29, PATCH): no princípio VI, o clique em Forçar verificar feito durante outra
 verificação pede a descrição quando ela termina (decisão do usuário: um de cada vez).
 
@@ -226,7 +229,7 @@ pública de vagas: sem login e sem usar a conta, as senhas ou os cookies da pess
 maior entre as consultas e parando no primeiro bloqueio (limite de consultas ou pedido de
 login), sem nova tentativa nem forma de contornar. A exceção é a busca com login (abaixo) e o Forçar verificar:
 o clique da pessoa numa vaga pede a descrição na hora (ou, com outro clique em andamento, quando ele terminar),
-mesmo com o portal em espera, um pedido por clique, sem repetição; a recusa não reinicia a espera que já valia, e nada automático usa essa exceção. O perfil da pessoa não é lido de portais:
+mesmo com o portal em espera, um pedido por clique, sem repetição; a recusa não reinicia a espera que já valia, dispensa sem pedido os cliques que já esperavam na fila por aquele portal, e nada automático usa essa exceção. O perfil da pessoa não é lido de portais:
 só dos arquivos que ela mesma baixa. Sem candidatura automática: a candidatura assistida (abaixo)
 preenche campos, e quem avança e envia é a pessoa.
 
@@ -332,4 +335,4 @@ semântica: MAJOR para remover ou redefinir princípio, MINOR para princípio ou
 PATCH para esclarecimento. Toda spec e todo plano conferem os princípios; desvio precisa de
 justificativa escrita no plano. Orientações do dia a dia ficam no README e nas skills.
 
-**Version**: 5.8.1 | **Ratified**: 2026-10-07 | **Last Amended**: 2026-12-29
+**Version**: 5.8.2 | **Ratified**: 2026-10-07 | **Last Amended**: 2026-12-30
