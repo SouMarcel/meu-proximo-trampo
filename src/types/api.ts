@@ -15,6 +15,7 @@ export type Plataforma =
   | "Nerdin"
   | "InfoJobs"
   | "Vagas.com"
+  | "Jobbol"
   | "EY"
   | "JobGether"
   | "FullStack"
@@ -42,6 +43,7 @@ export const PLATAFORMAS: Plataforma[] = [
   "Nerdin",
   "InfoJobs",
   "Vagas.com",
+  "Jobbol",
   "EY",
   "JobGether",
   "FullStack",
