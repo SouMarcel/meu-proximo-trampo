@@ -226,7 +226,7 @@ formulário ficam.
 O andamento chega por `/api/versao` (`verificando`, `verificando_agora`, `aguardando`, `falhas` e `etapas`: {id: frase do passo atual, para o cartão}). Cada clique vai à IA no próprio pedido; as que voltam de `aguardando` vão em grupos
 de até 3, com `FORCAR_PAUSA` (.env, 0 a 60 s, padrão 5) entre dois pedidos e uma nova tentativa quando a IA
 falha. A descrição que falta é pedida ao portal na hora do clique (spec 066; constituição VI) ou, com outro clique em andamento, quando ele terminar; sem esperar
-pausa, busca ou a espera do portal: um pedido por clique, e a recusa vai para `falhas` sem reiniciar a espera; os cliques que já esperavam na fila por descrição do mesmo portal vão para `falhas` sem pedido. A nota
+pausa, busca ou a espera do portal: um pedido por clique, e a recusa vai para `falhas` sem reiniciar a espera; por 5 minutos depois dela, os cliques que pediriam descrição ao mesmo portal (na fila ou novos) vão para `falhas` sem pedido. A nota
 só sai com a descrição (spec 057); portal que não
 entrega o texto (JobGether) dá a nota provisória pelos dados do portal (`nota_dados_portal`) ou, sem eles, uma falha
 que pede para colar a descrição.

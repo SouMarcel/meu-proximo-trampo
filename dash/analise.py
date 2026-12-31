@@ -20,7 +20,7 @@ import re
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import banco
 
@@ -345,6 +345,9 @@ def analisar_lote(lote: list[dict], sem_descricao=frozenset()) -> tuple[list[str
     return banco.aplicar_analises(analises)
 
 
+ESPERA_RECUSA = 300.0  # segundos sem pedir a um portal depois de ele recusar um clique (spec 066)
+
+
 class Fila:
     """Uma análise por vez. Os cliques em Forçar verificar são atendidos um de cada vez: o seguinte só começa quando
     o anterior termina, com nota, falha ou aguardando. A descrição que falta na vaga da vez é pedida na hora, fora da
@@ -370,6 +373,7 @@ class Fila:
         self._aguardando: dict[str, dict] = {}  # id -> {motivo: busca|espera, plataforma, portal?, ate?}
         self._no_clique: dict[str, threading.Thread] = {}  # id -> a descrição sendo lida agora, fora da fila
         self._portal_no_clique: dict[str, str] = {}  # id -> o portal do pedido do clique, para a etapa
+        self._recusas: dict[str, float] = {}  # plataforma -> a última recusa a um clique (relógio)
         self._etapa_ia = ""  # o que acontece com o grupo que está na IA
         self._dormir, self._relogio = dormir, relogio
         self._ultima_ia: float | None = None  # o último pedido da fila à IA
@@ -450,11 +454,22 @@ class Fila:
         return True
 
     def _iniciar(self, vid: str, acordar: bool = True) -> None:
-        """Começa o clique da vez. `acordar=False` quando quem chama é a própria thread da fila."""
+        """Começa o clique da vez. `acordar=False` quando quem chama é a própria thread da fila. Com uma recusa do
+        portal há menos de ESPERA_RECUSA, a vaga que precisa da descrição não faz pedido (spec 066)."""
         try:
             v = banco.obter(vid)
             if (v and (v.get("descricao_pendente") or not v.get("descricao"))
                     and _vagas().le_descricao(v.get("plataforma"))):
+                with self._trava:
+                    recusa = self._recusas.get(v.get("plataforma"))
+                falta = 0 if recusa is None else recusa + ESPERA_RECUSA - self._relogio()
+                if falta > 0:
+                    portal = v.get("plataforma") or "portal"
+                    quando = (datetime.now() + timedelta(seconds=falta + 59)).strftime("%H:%M")
+                    self._falhar(vid, f"o {portal} recusou um pedido há pouco, e por isso esta vaga não foi pedida. "
+                                      f"Clique de novo a partir das {quando} ou cole o texto em Colar a descrição")
+                    self._soltar(vid, acordar)
+                    return
                 leitor = threading.Thread(target=self._ler_no_clique, args=(vid, v.get("plataforma")), daemon=True,
                                           name="forcar-descricao")
                 with self._trava:
@@ -487,11 +502,12 @@ class Fila:
             motivo = vagas.descrever_uma(vid, clique=True)["motivo"]
             leu = motivo is None
             if motivo == "bloqueio":
+                with self._trava:
+                    self._recusas[plataforma] = self._relogio()
                 espera = vagas.espera_da_plataforma(plataforma)
                 quando = f"; espera até {_comum().ate_quando(espera['ate'])}" if espera else ""
                 self._falhar(vid, f"o {portal} recusou o pedido agora{quando}. Tente de novo depois ou cole o texto "
                                   "em Colar a descrição")
-                self._dispensar_cliques(plataforma, portal)
             elif motivo == "vazia":
                 self._falhar(vid, f"o anúncio não está mais no {portal} (a descrição veio vazia)")
             elif motivo not in (None, "sem_vaga"):
@@ -508,20 +524,6 @@ class Fila:
                     self._acordar()
             if not leu:
                 self._soltar(vid)
-
-    def _dispensar_cliques(self, plataforma, portal: str) -> None:
-        """Depois de uma recusa, os cliques que já esperavam na fila e pediriam descrição ao mesmo portal saem sem
-        fazer pedido (spec 066). Um clique novo, depois disso, pede de novo."""
-        with self._trava:
-            fila = list(self._cliques)
-        for vid in fila:
-            v = banco.obter(vid)
-            if not (v and v.get("plataforma") == plataforma and (v.get("descricao_pendente") or not v.get("descricao"))):
-                continue
-            with self._trava:
-                self._cliques.remove(vid)
-            self._falhar(vid, f"o {portal} recusou o pedido anterior da fila, e por isso esta vaga não foi pedida. "
-                              "Clique de novo depois ou cole o texto em Colar a descrição")
 
     def falhas_atuais(self) -> dict[str, dict]:
         with self._trava:

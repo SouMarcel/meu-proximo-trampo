@@ -18,9 +18,9 @@ class Requisitos(unittest.TestCase):
     def test_formatos(self):
         with tempfile.TemporaryDirectory() as d:
             arq = escrever(Path(d) / "requirements.txt",
-                           "# comentário\npython-jobspy>=1.2.0\n\npython-docx >= 1.1  # docx\nrequests\npandas==2.0\n")
+                           "# comentário\npython-jobspy>=1.2.0,<1.5.1\n\npython-docx >= 1.1  # docx\nrequests\npandas==2.0\n")
             self.assertEqual(iniciar.ler_requisitos(arq), [
-                ("python-jobspy", "1.2.0", "python-jobspy>=1.2.0"),
+                ("python-jobspy", "1.2.0", "python-jobspy>=1.2.0,<1.5.1"),
                 ("python-docx", "1.1", "python-docx >= 1.1"),
                 ("requests", None, "requests"),
                 ("pandas", "?", "pandas==2.0"),

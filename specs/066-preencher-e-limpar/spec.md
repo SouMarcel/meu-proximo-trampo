@@ -235,3 +235,9 @@ clique é um pedido próprio à IA; o grupo de até 3 (spec 062) vale para as va
 Pedido da pessoa: depois de uma recusa do portal, os cliques que já esperavam na fila por descrição dele não fazem
 pedido; a vaga mostra que não foi pedida e oferece colar a descrição. Vaga com descrição ou de outro portal segue
 normal, e um clique novo, depois da recusa, pede de novo.
+
+## Ajuste de 31/12: 5 minutos sem pedido depois da recusa
+
+Pedido da pessoa: a recusa a um clique segura também os cliques novos. Por 5 minutos, nenhum clique pede descrição
+àquele portal (substitui a regra de 30/12, que valia só para os que já estavam na fila); a vaga mostra a partir de que
+horas dá para clicar de novo e oferece colar a descrição.
