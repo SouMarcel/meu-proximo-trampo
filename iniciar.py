@@ -51,14 +51,14 @@ VERIFICADOR = (
 
 def ler_requisitos(caminho=REQUISITOS):
     """[(nome, versao_minima, linha)] do requirements.txt. Entende `nome` (versão None) e
-    `nome>=x.y`; qualquer outro formato volta com versão "?" (basta estar instalado: quem
+    `nome>=x.y` (o teto `,<x.y` é ignorado: quem o aplica é o pip); qualquer outro formato volta com versão "?" (basta estar instalado: quem
     garante a versão é o pip, na instalação)."""
     requisitos = []
     for linha in Path(caminho).read_text(encoding="utf-8").splitlines():
         linha = linha.split("#", 1)[0].strip()
         if not linha:
             continue
-        m = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:>=\s*([0-9][0-9.]*))?", linha)
+        m = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:>=\s*([0-9][0-9.]*)(?:\s*,\s*<\s*[0-9.]+)?)?", linha)
         if m:
             requisitos.append((m.group(1), m.group(2), linha))
         else:
